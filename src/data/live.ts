@@ -61,4 +61,66 @@ export type MediaEstimate = {
   href: string;
 };
 
-export const LIVE_ESTIMATES: MediaEstimate[] = [];
+export const LIVE_ESTIMATES: MediaEstimate[] = [
+  {
+    id: "rtve-sigma-dos-2000",
+    type: "estimate",
+    outlet: "RTVE",
+    agency: "Sigma Dos",
+    at: Date.parse("2026-11-29T20:00:00+01:00"),
+    seats: [
+      { party: "pp", low: 129, high: 134 },
+      { party: "psoe", low: 119, high: 124 },
+      { party: "vox", low: 44, high: 48 },
+      { party: "fa", low: 10, high: 11 },
+      { party: "erc", low: 9, high: 10 },
+      { party: "bildu", low: 7, high: 8 },
+      { party: "junts", low: 4, high: 5 },
+      { party: "aa", low: 4, high: 5 },
+      { party: "fv", low: 4, high: 4 },
+      { party: "pnv", low: 2, high: 3 },
+      { party: "bng", low: 2, high: 2 },
+      { party: "upn", low: 2, high: 2 },
+      { party: "cc", low: 1, high: 1 },
+    ],
+    shares: [
+      { party: "pp", pct: 32.2 },
+      { party: "psoe", pct: 28.8 },
+      { party: "vox", pct: 16.2 },
+      { party: "fa", pct: 5.7 },
+    ],
+    note: {
+      en: "Sigma Dos for RTVE: 19,500 phone interviews between 13 and 28 November, published as polls closed. It is not an exit poll. The PP range leaves out the two seats of its coalition with UPN in Navarre; with them RTVE gives 131\u2013136.",
+      es: "Sigma Dos para RTVE: 19.500 entrevistas telef\u00f3nicas entre el 13 y el 28 de noviembre, publicado al cierre de los colegios. No es un sondeo a pie de urna. La horquilla del PP no incluye los dos esca\u00f1os de su coalici\u00f3n con UPN en Navarra; con ellos RTVE da 131-136.",
+    },
+    href: "https://www.rtve.es/noticias/20261129/elecciones-2026-sondeo-posibles-resultados/17319702.shtml",
+  },
+  {
+    id: "elespanol-sociometrica-2000",
+    type: "estimate",
+    outlet: "El Espa\u00f1ol",
+    agency: "SocioM\u00e9trica",
+    at: Date.parse("2026-11-29T20:00:00+01:00"),
+    seats: [
+      { party: "pp", low: 131, high: 141 },
+      { party: "psoe", low: 111, high: 120 },
+      { party: "vox", low: 48, high: 57 },
+      { party: "fa", low: 4, high: 8 },
+      { party: "bildu", low: 7, high: 8 },
+      { party: "junts", low: 3, high: 5 },
+      { party: "aa", low: 3, high: 5 },
+      { party: "pnv", low: 3, high: 4 },
+    ],
+    shares: [
+      { party: "pp", pct: 33.1 },
+      { party: "psoe", pct: 28.8 },
+      { party: "vox", pct: 16.9 },
+      { party: "fa", pct: 4.7 },
+    ],
+    note: {
+      en: "SocioM\u00e9trica tracking for El Espa\u00f1ol: an online panel, 10,000 interviews accumulated since 1 September, published as polls closed. It is not an exit poll. Most likely result in the article: PP 137, PSOE 115, Vox 53. Smaller lists are in the article.",
+      es: "Tracking de SocioM\u00e9trica para El Espa\u00f1ol: panel online, 10.000 entrevistas acumuladas desde el 1 de septiembre, publicado al cierre de los colegios. No es un sondeo a pie de urna. Escenario m\u00e1s probable seg\u00fan el art\u00edculo: PP 137, PSOE 115, Vox 53. El resto de listas est\u00e1 en el art\u00edculo.",
+    },
+    href: "https://www.elespanol.com/espana/politica/20261129/derecha-clara-mayoria-pp-votado-pese-incertidumbre-participacion-record/1003744476886_0.html",
+  },
+];
