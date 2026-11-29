@@ -34,6 +34,33 @@ export type CountSnapshot = {
 /** Newest first. */
 export const COUNT_2026: CountSnapshot[] = [
   {
+    at: Date.parse("2026-11-29T22:51:00+01:00"),
+    counted: 90,
+    rows: [
+      { party: "pp", seats: 132, pct: 32.4 },
+      { party: "psoe", seats: 116, pct: 29 },
+      { party: "vox", seats: 52 },
+      { party: "fa", seats: 11 },
+      { party: "erc", seats: 11 },
+      { party: "bildu", seats: 7 },
+      { party: "junts", seats: 5 },
+      { party: "aa", seats: 4 },
+      { party: null, label: "Comprom\u00eds", seats: 3 },
+      { party: "pnv", seats: 3 },
+      { party: "bng", seats: 2 },
+      { party: "cc", seats: 2 },
+      { party: "upn", seats: 2 },
+    ],
+    source: {
+      outlet: "EL PA\u00cdS",
+      href: "https://elpais.com/espana/elecciones-generales/2026-11-29/directo-jornada-electoral-29-n-votaciones-participacion-sondeos-recuento-y-resultados.html",
+      basis: {
+        en: "on its election-night live page, which rounds the count to 90%; the Interior Ministry\u2019s results site showed the same seats at 89.97% counted, and the smaller groups are read from it",
+        es: "en su directo de la noche electoral, que redondea el escrutinio al 90%; la web de resultados del Ministerio del Interior mostraba los mismos esca\u00f1os con el 89,97% escrutado, y de ella se toman los grupos menores",
+      },
+    },
+  },
+  {
     at: Date.parse("2026-11-29T22:32:00+01:00"),
     counted: 80,
     rows: [
