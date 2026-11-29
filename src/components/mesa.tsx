@@ -69,6 +69,7 @@ import {
 import { latestCount, pairSeats, type CountSnapshot } from "@/data/count";
 import { LIVE_ESTIMATES, LIVE_PINNED, type MediaEstimate } from "@/data/live";
 import type { LiveItem } from "@/lib/live/feeds";
+import { TURNOUT_TIMETABLE_HREF, turnoutAt, type TurnoutReading } from "@/data/turnout";
 import { useLiveFeed, type LiveFeed } from "@/lib/live/use-live-feed";
 import type { Tab } from "@/lib/sections";
 
@@ -1097,6 +1098,112 @@ function headline(item: LiveItem, lang: Lang): string {
   return lang === "en" && item.titleEn ? item.titleEn : item.title;
 }
 
+const TURNOUT_CUTS: { cut: TurnoutReading["cut"]; due: string }[] = [
+  { cut: "14:00", due: "14:30" },
+  { cut: "18:00", due: "18:30" },
+];
+
+/** A change in percentage points, always with its sign. */
+function points(delta: number, lang: Lang): string {
+  const size = formatPct(Math.abs(Math.round(delta * 100) / 100), lang);
+  return `${delta < 0 ? "−" : "+"}${size}`;
+}
+
+/**
+ * Turnout so far on election day: the two readings the ministry gives, each
+ * beside the 2023 figure for the same hour and the place it was read.
+ */
+function TurnoutBlock({ lang }: { lang: Lang }) {
+  const readings = TURNOUT_CUTS.map((slot) => ({ ...slot, reading: turnoutAt(slot.cut) }));
+  const any = readings.some((slot) => slot.reading);
+  return (
+    <section className="border-t border-ink">
+      <div className={`${WRAP} pt-10 pb-10`}>
+        <div className="flex flex-col items-start gap-3">
+          <Badge kind={any ? "press" : "state"} lang={lang} />
+          <Heading icon={Users}>
+            {t({ en: "Turnout so far", es: "Participación hasta ahora" }, lang)}
+          </Heading>
+          <p className="max-w-[72ch] text-base leading-[1.6] text-muted">
+            {t(
+              {
+                en: "The Interior Ministry gives two readings on election day, for voting up to 14:00 and up to 18:00, each about half an hour later. Turnout says how many people have voted, not for whom.",
+                es: "El Ministerio del Interior ofrece dos avances durante la jornada, con el voto hasta las 14:00 y hasta las 18:00, cada uno cerca de media hora después. La participación dice cuánta gente ha votado, no a quién.",
+              },
+              lang,
+            )}
+          </p>
+        </div>
+        <dl className="mt-6 grid max-w-[860px] grid-cols-2 border-y border-ink">
+          {readings.map(({ cut, due, reading }) => (
+            <div key={cut} className="border-l border-line py-5 pr-2 pl-3 md:pl-5">
+              <dt className={`${LABEL} text-muted`}>
+                {t({ en: `Up to ${cut}`, es: `Hasta las ${cut}` }, lang)}
+              </dt>
+              <dd className="mt-3">
+                <span
+                  className={`block text-[length:clamp(38px,1.5rem_+_3vw,68px)] ${BIG} ${reading ? "" : "text-muted"}`}
+                >
+                  {reading ? `${formatPct(reading.pct, lang)}%` : "–"}
+                </span>
+                <span className="mt-2.5 block text-[13.5px] leading-[1.5] md:text-[14.5px]">
+                  {reading
+                    ? reading.pct2023 === undefined
+                      ? null
+                      : t(
+                          {
+                            en: `2023 at the same hour: ${formatPct(reading.pct2023, lang)}%. Change: ${points(reading.pct - reading.pct2023, lang)} points.`,
+                            es: `2023 a la misma hora: ${formatPct(reading.pct2023, lang)}%. Diferencia: ${points(reading.pct - reading.pct2023, lang)} puntos.`,
+                          },
+                          lang,
+                        )
+                    : t({ en: `Expected about ${due}`, es: `Previsto hacia las ${due}` }, lang)}
+                </span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <ul className="mt-3 flex max-w-[860px] flex-col">
+          {readings.map(({ cut, reading }) =>
+            reading ? (
+              <li key={cut} className="text-[13.5px] leading-[1.6] text-muted">
+                {t(
+                  {
+                    en: `${cut} figure as reported by ${reading.source.outlet}, ${reading.source.basis.en}, at ${CLOCK.format(reading.at)}.`,
+                    es: `Dato de las ${cut} según ${reading.source.outlet}, ${reading.source.basis.es}, a las ${CLOCK.format(reading.at)}.`,
+                  },
+                  lang,
+                )}{" "}
+                <a
+                  className="font-semibold text-ink underline decoration-gold underline-offset-4"
+                  href={reading.source.href}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {reading.source.outlet}
+                </a>
+              </li>
+            ) : null,
+          )}
+          {!any && (
+            <li className="text-[13.5px] leading-[1.6] text-muted">
+              {t({ en: "Timetable:", es: "Horario:" }, lang)}{" "}
+              <a
+                className="font-semibold text-ink underline decoration-gold underline-offset-4"
+                href={TURNOUT_TIMETABLE_HREF}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t({ en: "Interior Ministry", es: "Ministerio del Interior" }, lang)}
+              </a>
+            </li>
+          )}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
 function countRowName(row: CountSnapshot["rows"][number]): string {
   return row.party ? PARTIES[row.party].short : (row.label ?? "");
 }
@@ -1754,6 +1861,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
   const silence = pollSilence(now);
   // The newest count figures read from an outlet; null until results may be published.
   const count = latestCount(now);
+  // Turnout is shown from the moment stations open on election day.
+  const electionDay = now >= TIMES.pollsOpen;
   const target = countdownTarget(phase);
   const remain = target ? splitRemaining(target.at - now) : null;
   const bloc = rightBlocSpan();
@@ -1940,6 +2049,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                 </aside>
               )}
             </section>
+
+            {electionDay && <TurnoutBlock lang={lang} />}
 
             <section className="border-y border-ink">
               <div className={`${WRAP} grid grid-cols-3`}>
@@ -2333,6 +2444,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
             </section>
 
             {count && <CountBoard snapshot={count} lang={lang} />}
+
+            {electionDay && <TurnoutBlock lang={lang} />}
 
             <section className="border-t border-ink">
               <div className={`${WRAP} pt-10 pb-16`}>
