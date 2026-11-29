@@ -34,6 +34,30 @@ export type CountSnapshot = {
 /** Newest first. */
 export const COUNT_2026: CountSnapshot[] = [
   {
+    at: Date.parse("2026-11-29T21:14:00+01:00"),
+    counted: 10,
+    rows: [
+      { party: "pp", seats: 127 },
+      { party: "psoe", seats: 113 },
+      { party: "vox", seats: 47 },
+      { party: "erc", seats: 11 },
+      { party: "fa", seats: 10 },
+      { party: "bildu", seats: 8 },
+      { party: "junts", seats: 5 },
+      { party: "aa", seats: 4 },
+      { party: "pnv", seats: 3 },
+      { party: "upn", seats: 1 },
+    ],
+    source: {
+      outlet: "EL PA\u00cdS",
+      href: "https://elpais.com/espana/elecciones-generales/2026-11-29/directo-jornada-electoral-29-n-votaciones-participacion-sondeos-recuento-y-resultados.html",
+      basis: {
+        en: "on its election-night live page, which lists the larger groups; the Interior Ministry\u2019s results site had PP 129, PSOE 113 and Vox 47 at 12.57% counted",
+        es: "en su directo de la noche electoral, que recoge los grupos mayores; la web de resultados del Ministerio del Interior daba PP 129, PSOE 113 y Vox 47 con el 12,57% escrutado",
+      },
+    },
+  },
+  {
     at: Date.parse("2026-11-29T21:03:00+01:00"),
     counted: 4.21,
     rows: [
