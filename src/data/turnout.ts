@@ -22,7 +22,22 @@ export type TurnoutReading = {
   };
 };
 
-export const TURNOUT_2026: TurnoutReading[] = [];
+export const TURNOUT_2026: TurnoutReading[] = [
+  {
+    cut: "14:00",
+    pct: 45.75,
+    pct2023: 40.48,
+    at: Date.parse("2026-11-29T14:35:00+01:00"),
+    source: {
+      outlet: "Newtral",
+      href: "https://www.newtral.es/directo-participacion-elecciones-generales-29n/20261129/",
+      basis: {
+        en: "from the first turnout advance (votes cast in person; postal votes are added at the end)",
+        es: "con el primer avance de participaci\u00f3n (voto presencial; el voto por correo se suma al final)",
+      },
+    },
+  },
+];
 
 /** The ministry's own note on when the readings are given. */
 export const TURNOUT_TIMETABLE_HREF =
