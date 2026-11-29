@@ -17,6 +17,7 @@ import {
   Columns3,
   ExternalLink,
   IdCard,
+  History,
   Landmark,
   Layers,
   MapPin,
@@ -67,6 +68,7 @@ import {
   type WingId,
 } from "@/data/election";
 import { latestCount, pairSeats, type CountSnapshot } from "@/data/count";
+import { POLLS_2023, POLLS_2023_SOURCE, type PastPoll } from "@/data/history";
 import { LIVE_ESTIMATES, LIVE_PINNED, type MediaEstimate } from "@/data/live";
 import type { LiveItem } from "@/lib/live/feeds";
 import { TURNOUT_TIMETABLE_HREF, turnoutAt, type TurnoutReading } from "@/data/turnout";
@@ -77,13 +79,10 @@ type Filter = "all" | Kind;
 type Edition = "day" | "night";
 
 const TABS: { id: Tab; icon: LucideIcon; label: Bi }[] = [
-  { id: "now", icon: Clock, label: { en: "Now", es: "Ahora" } },
+  { id: "now", icon: Clock, label: { en: "Topline", es: "Resumen" } },
   { id: "live", icon: Radio, label: { en: "Live", es: "Directo" } },
-  { id: "polls", icon: BarChart3, label: { en: "Polls", es: "Sondeos" } },
-  { id: "blocs", icon: Columns3, label: { en: "Blocs", es: "Bloques" } },
-  { id: "count", icon: Landmark, label: { en: "Count", es: "Recuento" } },
-  { id: "vote", icon: Vote, label: { en: "Vote", es: "Voto" } },
-  { id: "sources", icon: BookOpen, label: { en: "Sources", es: "Fuentes" } },
+  { id: "2023", icon: History, label: { en: "2023", es: "2023" } },
+  { id: "guide", icon: BookOpen, label: { en: "Guide", es: "Guía" } },
 ];
 
 const PHASE_LABEL: Record<Phase, Bi> = {
@@ -122,6 +121,9 @@ const LABEL = "font-mono text-[11px] tracking-[0.08em] uppercase";
 const H1 =
   "text-[length:clamp(34px,1.2rem_+_3.3vw,56px)] leading-[1.05] font-medium tracking-[-0.035em]";
 const H2 = "text-[26px] leading-[1.15] font-semibold tracking-[-0.03em] md:text-[30px]";
+/** The title of a part of a page that holds several, one step below the page title. */
+const PART =
+  "text-[length:clamp(28px,1rem_+_2.4vw,44px)] leading-[1.08] font-medium tracking-[-0.03em]";
 const H3 = "text-[22px] leading-[1.2] font-semibold tracking-[-0.025em]";
 const BIG = "leading-none tracking-[-0.045em] tabular-nums";
 const LINK =
@@ -284,11 +286,14 @@ function partyShorts(ids: PartyId[]): string {
 /** A link to a section. "Now" is the home page; the others have their own address. */
 function SectionLink({
   to,
+  hash,
   className,
   current,
   children,
 }: {
   to: Tab;
+  /** A part of the page to land on. */
+  hash?: string;
   className?: string;
   current?: boolean;
   children: ReactNode;
@@ -297,6 +302,7 @@ function SectionLink({
     <Link
       to="/{-$section}"
       params={{ section: to === "now" ? undefined : to }}
+      hash={hash}
       aria-current={current ? "page" : undefined}
       className={className}
     >
@@ -677,6 +683,219 @@ function WingBar({ parts }: { parts: { key: string; pct: number; color: string }
   );
 }
 
+/** The part of the page the address points at ("/live#polls"), if there is one. */
+function namedPart(): HTMLElement | null {
+  const id = window.location.hash.slice(1);
+  return id ? document.getElementById(id) : null;
+}
+
+/** The 2023 Congress by wing, for the historical page. */
+function Wings2023({ lang }: { lang: Lang }) {
+  const official = resultByWing();
+  const parts = official.map((wing) => ({
+    key: wing.id,
+    pct: (wing.seats / CONGRESS) * 100,
+    color: WINGS[wing.id].color,
+  }));
+  return (
+    <section className="border-t border-ink">
+      <div className={`${WRAP} pt-10 pb-12`}>
+        <div className="flex flex-col items-start gap-3">
+          <Badge kind="official" lang={lang} />
+          <Heading icon={Columns3}>
+            {t({ en: "2023 Congress, by wing", es: "Congreso de 2023, por bloque" }, lang)}
+          </Heading>
+        </div>
+        <div className="mt-6 max-w-[860px]">
+          <WingBar parts={parts} />
+          <ul className="mt-4 grid grid-cols-3 gap-2 text-sm">
+            {official.map((wing) => (
+              <li key={wing.id}>
+                <span className="font-semibold">
+                  <WingName id={wing.id} lang={lang} />
+                </span>
+                <span className="mt-0.5 block font-mono text-[13px] tabular-nums">
+                  {wing.seats} · {formatPct(wing.pct, lang)}%
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const PAST_COLUMNS = ["pp", "psoe", "vox", "sumar"] as const;
+
+function PastPollRow({ poll, lang }: { poll: PastPoll; lang: Lang }) {
+  const right: [number, number] = [
+    poll.seats.pp[0] + poll.seats.vox[0],
+    poll.seats.pp[1] + poll.seats.vox[1],
+  ];
+  return (
+    <li className="grid gap-x-6 gap-y-2 border-t border-line py-4 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:items-center">
+      <div className="min-w-0">
+        <p className="text-[15.5px] font-semibold">{poll.outlet}</p>
+        <p className="text-[13px] text-muted">
+          {t(AGENCY, lang)}: {poll.agency} · {t(poll.fieldwork, lang)}
+        </p>
+      </div>
+      <dl className="grid grid-cols-5 gap-x-2">
+        {PAST_COLUMNS.map((id) => (
+          <div key={id} className="min-w-0">
+            <dt className={`${LABEL} text-muted lg:sr-only`}>{PARTIES[id].short}</dt>
+            <dd className="font-mono text-[13.5px] font-semibold tabular-nums">
+              {seatLabel(poll.seats[id][0], poll.seats[id][1])}
+            </dd>
+            <dd className="font-mono text-[12px] text-muted tabular-nums">
+              {formatPct(poll.shares[id], lang)}%
+            </dd>
+          </div>
+        ))}
+        <div className="min-w-0">
+          <dt className={`${LABEL} text-muted lg:sr-only`}>PP+Vox</dt>
+          <dd
+            className={`font-mono text-[13.5px] font-semibold tabular-nums ${right[1] >= MAJORITY ? "text-gold-ink" : ""}`}
+          >
+            {seatLabel(right[0], right[1])}
+          </dd>
+        </div>
+      </dl>
+    </li>
+  );
+}
+
+/** What the last polls of 2023 said, set against what the count gave. */
+function Polls2023({ lang }: { lang: Lang }) {
+  const before = POLLS_2023.filter((poll) => !poll.night);
+  const night = POLLS_2023.filter((poll) => poll.night);
+  const reached = POLLS_2023.filter(
+    (poll) => poll.seats.pp[1] + poll.seats.vox[1] >= MAJORITY,
+  ).length;
+  const official = (id: (typeof PAST_COLUMNS)[number]) =>
+    RESULT_2023.find((row) => row.party === id);
+  const head = (
+    <div
+      className={`hidden gap-x-6 border-b border-ink pb-2.5 lg:grid lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] ${LABEL} text-muted`}
+      aria-hidden="true"
+    >
+      <span>{t({ en: "Outlet · agency", es: "Medio · encuestadora" }, lang)}</span>
+      <span className="grid grid-cols-5 gap-x-2">
+        {PAST_COLUMNS.map((id) => (
+          <span key={id}>{PARTIES[id].short}</span>
+        ))}
+        <span>PP+Vox</span>
+      </span>
+    </div>
+  );
+  return (
+    <section className="border-t border-ink">
+      <div className={`${WRAP} pt-10 pb-16`}>
+        <div className="flex flex-col items-start gap-3">
+          <Badge kind="media" lang={lang} />
+          <Heading icon={BarChart3}>
+            {t({ en: "What the polls said in 2023", es: "Qué decían los sondeos en 2023" }, lang)}
+          </Heading>
+          <p className="max-w-[72ch] text-base leading-[1.6]">
+            {t(
+              {
+                en: `Seats, with the vote share underneath. ${reached} of these ${POLLS_2023.length} releases reached ${MAJORITY} seats for PP + Vox at the top of their range. The count gave the two parties ${RESULT_2023_META.ppVox}.`,
+                es: `Escaños, con el porcentaje de voto debajo. ${reached} de estas ${POLLS_2023.length} entregas llegaban a ${MAJORITY} escaños para PP + Vox en lo alto de su horquilla. El escrutinio dio ${RESULT_2023_META.ppVox} a los dos partidos.`,
+              },
+              lang,
+            )}
+          </p>
+        </div>
+
+        <div className="mt-8 max-w-[980px]">
+          <h3 className={`mb-3 ${H3}`}>
+            {t(
+              {
+                en: "Last releases before the five-day ban",
+                es: "Últimas entregas antes de la veda",
+              },
+              lang,
+            )}
+          </h3>
+          {head}
+          <ul className="border-b border-line [&>li:first-child]:border-t-0">
+            {before.map((poll) => (
+              <PastPollRow key={poll.id} poll={poll} lang={lang} />
+            ))}
+          </ul>
+
+          <h3 className={`mt-10 mb-3 ${H3}`}>
+            {t(
+              {
+                en: "Published when polls closed on election night",
+                es: "Publicados al cierre de los colegios",
+              },
+              lang,
+            )}
+          </h3>
+          {head}
+          <ul className="border-b border-line [&>li:first-child]:border-t-0">
+            {night.map((poll) => (
+              <PastPollRow key={poll.id} poll={poll} lang={lang} />
+            ))}
+          </ul>
+
+          <div className="mt-10 grid gap-x-6 gap-y-2 border-y border-ink py-4 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] lg:items-center">
+            <div>
+              <Badge kind="official" lang={lang} />
+              <p className="mt-1 text-[15.5px] font-semibold">
+                {t(
+                  { en: "The count, 23 July 2023", es: "El escrutinio, 23 de julio de 2023" },
+                  lang,
+                )}
+              </p>
+            </div>
+            <dl className="grid grid-cols-5 gap-x-2">
+              {PAST_COLUMNS.map((id) => {
+                const row = official(id);
+                return (
+                  <div key={id} className="min-w-0">
+                    <dt className={`${LABEL} text-muted lg:sr-only`}>{PARTIES[id].short}</dt>
+                    <dd className="font-mono text-[15px] font-bold tabular-nums">{row?.seats}</dd>
+                    <dd className="font-mono text-[12px] text-muted tabular-nums">
+                      {row ? `${formatPct(row.pct, lang)}%` : ""}
+                    </dd>
+                  </div>
+                );
+              })}
+              <div className="min-w-0">
+                <dt className={`${LABEL} text-muted lg:sr-only`}>PP+Vox</dt>
+                <dd className="font-mono text-[15px] font-bold tabular-nums">
+                  {RESULT_2023_META.ppVox}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          <p className="mt-4 max-w-[72ch] text-[13.5px] leading-[1.6] text-muted">
+            {t(
+              {
+                en: "Poll figures compiled from a public table of the 2023 polls, not checked against each outlet’s own article. A single seat figure means the release printed no range.",
+                es: "Cifras de sondeos tomadas de una tabla pública de los sondeos de 2023, sin contrastar con el artículo de cada medio. Una sola cifra de escaños indica que la entrega no publicó horquilla.",
+              },
+              lang,
+            )}{" "}
+            <a
+              className="font-semibold text-ink underline decoration-gold underline-offset-4"
+              href={POLLS_2023_SOURCE.href}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {POLLS_2023_SOURCE.label}
+            </a>
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function BlocsView({ lang }: { lang: Lang }) {
   const official = resultByWing();
   const model = POLLS.find((poll) => poll.id === "votantonio");
@@ -694,9 +913,9 @@ function BlocsView({ lang }: { lang: Lang }) {
           <Badge kind="official" lang={lang} />
           <Badge kind="model" lang={lang} />
         </div>
-        <h1 className={`mt-4 ${H1}`}>
+        <h2 className={`mt-4 ${PART}`}>
           {t({ en: "Left, center, right", es: "Izquierda, centro, derecha" }, lang)}
-        </h1>
+        </h2>
         <p className="mt-4 max-w-[75ch] text-base leading-[1.6] text-muted">
           {t(
             {
@@ -864,7 +1083,7 @@ function BlocsView({ lang }: { lang: Lang }) {
             <PollWingRow key={poll.id} poll={poll} lang={lang} />
           ))}
         </div>
-        <SectionLink to="polls" className={`${LINK} mt-4 text-[15px]`}>
+        <SectionLink to="live" hash="polls" className={`${LINK} mt-4 text-[15px]`}>
           {t({ en: "Open the poll cards", es: "Abrir las fichas de sondeos" }, lang)}
           <ArrowRight className="size-4" aria-hidden="true" />
         </SectionLink>
@@ -1059,7 +1278,7 @@ const DAY_LABEL: Record<Lang, Intl.DateTimeFormat> = {
   }),
 };
 
-const LIVE_FIRST_PAGE = 30;
+const LIVE_FIRST_PAGE = 12;
 
 function ago(at: number, now: number, lang: Lang): string | null {
   const minutes = Math.floor((now - at) / 60_000);
@@ -1384,7 +1603,7 @@ function CountPointer({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang 
         ))}
       </ul>
       <p className="text-[14.5px] leading-[1.6]">{countSource(snapshot, lang)}</p>
-      <SectionLink to="count" className={`${LINK} text-[15px]`}>
+      <SectionLink to="live" hash="results" className={`${LINK} text-[15px]`}>
         {t({ en: "See the count", es: "Ver el escrutinio" }, lang)}
         <ArrowRight className="size-4" aria-hidden="true" />
       </SectionLink>
@@ -1446,15 +1665,9 @@ function EstimateCard({ item, lang }: { item: MediaEstimate; lang: Lang }) {
 function EstimatesPanel({ lang, now }: { lang: Lang; now: number }) {
   const closed = now >= TIMES.peninsulaClose;
   const items = closed ? [...LIVE_ESTIMATES].sort((a, b) => b.at - a.at) : [];
-  const count = latestCount(now);
   return (
     <section className="border-t border-ink">
       <div className={`${WRAP} pt-10 pb-10`}>
-        {count && (
-          <div className="mb-10 flex max-w-[860px] flex-col items-start gap-3 border-t-[3px] border-ink bg-raised px-6 pt-6 pb-5">
-            <CountPointer snapshot={count} lang={lang} />
-          </div>
-        )}
         <div className="flex flex-col items-start gap-3">
           <Badge kind="press" lang={lang} />
           <Heading icon={BarChart3}>
@@ -1566,11 +1779,17 @@ function LiveView({
   lang,
   now,
   kicker,
+  results,
+  after,
 }: {
   feed: LiveFeed;
   lang: Lang;
   now: number;
   kicker: ReactNode;
+  /** Turnout, exit polls and the count, shown above the headlines. */
+  results: ReactNode;
+  /** The campaign polls and blocs, shown below the headlines. */
+  after: ReactNode;
 }) {
   const [limit, setLimit] = useState(LIVE_FIRST_PAGE);
   const items = feed.data?.items;
@@ -1587,17 +1806,40 @@ function LiveView({
         <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
           {kicker}
           <h1 className={H1}>
-            {t({ en: "Latest election headlines", es: "Últimos titulares electorales" }, lang)}
+            {t(
+              {
+                en: "Live: results, headlines and polls",
+                es: "Directo: resultados, titulares y sondeos",
+              },
+              lang,
+            )}
           </h1>
           <p className="max-w-[64ch] text-base leading-[1.6] text-muted">
             {t(
               {
-                en: "Election headlines from Spanish media, newest first. Each one links to the outlet’s own article. They are picked automatically by keyword. The desk does not write or check them. The English is a machine translation, with the original headline underneath. Times are Madrid time.",
-                es: "Titulares electorales de medios españoles, del más reciente al más antiguo. Cada uno enlaza al artículo del propio medio. Se seleccionan automáticamente por palabras clave. La mesa no los redacta ni los comprueba. Las horas son de Madrid.",
+                en: "Everything that moves on election day, on one page: turnout, exit polls and the count as outlets report them, the latest headlines, and the campaign polls for reference. Every figure names its source. Times are Madrid time.",
+                es: "Todo lo que se mueve en la jornada electoral, en una página: participación, sondeos a pie de urna y escrutinio según los publican los medios, los últimos titulares y los sondeos de campaña como referencia. Cada cifra cita su fuente. Las horas son las de Madrid.",
               },
               lang,
             )}
           </p>
+          <nav
+            className="flex flex-wrap gap-x-6 gap-y-1"
+            aria-label={t({ en: "On this page", es: "En esta página" }, lang)}
+          >
+            {(
+              [
+                ["results", { en: "Results", es: "Resultados" }],
+                ["headlines", { en: "Headlines", es: "Titulares" }],
+                ["polls", { en: "Polls", es: "Sondeos" }],
+                ["blocs", { en: "Blocs", es: "Bloques" }],
+              ] as const
+            ).map(([id, label]) => (
+              <a key={id} href={`#${id}`} className={`${LINK} text-[15px]`}>
+                {t(label, lang)}
+              </a>
+            ))}
+          </nav>
         </div>
 
         <aside className="flex min-w-0 flex-[1_1_380px] flex-col gap-4 border-t-[3px] border-ink bg-raised px-6 pt-6 pb-6">
@@ -1628,9 +1870,9 @@ function LiveView({
         </aside>
       </section>
 
-      <EstimatesPanel lang={lang} now={now} />
+      {results}
 
-      <section className="border-t border-ink">
+      <section id="headlines" className="scroll-mt-28 border-t border-ink">
         <div className={`${WRAP} pt-10 pb-16`}>
           <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
             <div className="flex flex-col items-start gap-3">
@@ -1760,6 +2002,8 @@ function LiveView({
           )}
         </div>
       </section>
+
+      {after}
     </>
   );
 }
@@ -1808,6 +2052,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
   // Starts from the server's render time so the first client render matches the
   // HTML exactly, then ticks on the reader's own clock.
   const [now, setNow] = useState<number>(renderedAt);
+  // null: follow the clock. true or false: the reader chose.
+  const [pollsOpen, setPollsOpen] = useState<boolean | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [party, setParty] = useState<PartyId | null>(null);
   // Graphs and notes are open for every release until the reader closes them.
@@ -1849,10 +2095,24 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
       ?.setAttribute("content", edition === "night" ? "#0b1320" : "#f7f6f2");
   }, [edition, ready]);
 
-  // A new section starts at the top of the page.
+  // A new page starts at the top, unless the address names a part of it.
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const part = namedPart();
+    if (part) part.scrollIntoView();
+    else window.scrollTo(0, 0);
   }, [tab]);
+
+  // An address that names the polls or the blocs opens them.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id === "polls" || id === "blocs") setPollsOpen(true);
+  }, [tab]);
+
+  // Headlines load after the page and push the parts below them down, so a
+  // named part is found again once they are in.
+  useEffect(() => {
+    if (live.status === "ready") namedPart()?.scrollIntoView();
+  }, [live.status]);
 
   const flipEdition = () => {
     const next: Edition = edition === "night" ? "day" : "night";
@@ -1870,6 +2130,10 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
   const count = latestCount(now);
   // Turnout is shown from the moment stations open on election day.
   const electionDay = now >= TIMES.pollsOpen;
+  const mainlandClosed = now >= TIMES.peninsulaClose;
+  // Once the mainland has closed, the campaign polls are reference material:
+  // they fold away unless the reader asks for them.
+  const showPolls = pollsOpen ?? !mainlandClosed;
   const target = countdownTarget(phase);
   const remain = target ? splitRemaining(target.at - now) : null;
   const bloc = rightBlocSpan();
@@ -2138,7 +2402,7 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                     </p>
                   </div>
                   <SpreadChart lang={lang} />
-                  <SectionLink to="blocs" className={`${LINK} self-start text-[15px]`}>
+                  <SectionLink to="live" hash="blocs" className={`${LINK} self-start text-[15px]`}>
                     {t(
                       {
                         en: "See left, center and right",
@@ -2150,309 +2414,310 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                   </SectionLink>
                 </div>
               )}
-
-              <aside className="min-w-0 flex-[1_1_380px]">
-                <Heading icon={CalendarDays}>
-                  {t({ en: "Calendar", es: "Calendario" }, lang)}
-                </Heading>
-                {/* Latest first: what is still ahead sits on top, what has passed below. */}
-                <ol reversed className="mt-4 border-b border-line">
-                  {[...CALENDAR].reverse().map((item) => {
-                    const tone = calendarTone(item.id, now);
-                    const text = tone === "past" ? "text-muted" : "";
-                    const StatusIcon =
-                      tone === "now" ? CircleDot : tone === "past" ? Check : CalendarClock;
-                    return (
-                      <li
-                        key={item.id}
-                        className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 border-t border-line py-3.5"
-                      >
-                        <span
-                          className={`font-mono text-xs leading-normal tracking-[0.02em] uppercase ${text}`}
-                        >
-                          {t(item.when, lang)}
-                        </span>
-                        <div className="flex flex-col gap-1">
-                          <span
-                            className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.08em] uppercase ${
-                              tone === "now"
-                                ? "text-gold-ink"
-                                : tone === "past"
-                                  ? "text-muted"
-                                  : "text-ink"
-                            }`}
-                          >
-                            <StatusIcon
-                              className="size-3.5 shrink-0"
-                              strokeWidth={2}
-                              aria-hidden="true"
-                            />
-                            {tone === "now"
-                              ? t({ en: "Now", es: "Ahora" }, lang)
-                              : tone === "past"
-                                ? t({ en: "Passed", es: "Pasado" }, lang)
-                                : t({ en: "Ahead", es: "Por venir" }, lang)}
-                          </span>
-                          <p className={`text-sm leading-normal ${text}`}>{t(item.what, lang)}</p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </aside>
             </section>
+          </>
+        )}
 
-            <section className={`${WRAP} pt-8 pb-16`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-ink pt-6">
-                <Heading icon={Users}>
-                  {t({ en: "Who is standing", es: "Quién se presenta" }, lang)}
-                </Heading>
-                <span className={`${LABEL} text-muted`}>
-                  {t({ en: "29 November", es: "29 de noviembre" }, lang)}
-                </span>
+        {tab === "live" && (
+          <LiveView
+            feed={live}
+            lang={lang}
+            now={now}
+            kicker={phaseKicker}
+            results={
+              <div id="results" className="scroll-mt-28">
+                <section className="border-t border-ink">
+                  <div
+                    className={`${WRAP} flex flex-wrap items-start gap-x-16 gap-y-6 pt-10 pb-10`}
+                  >
+                    <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-5">
+                      <p className={`${LABEL} text-gold-ink`}>
+                        {t({ en: "Results", es: "Resultados" }, lang)}
+                      </p>
+                      <h2 className={PART}>
+                        {count
+                          ? t(
+                              {
+                                en: `Provisional count: ${formatPct(count.counted, lang)}% counted`,
+                                es: `Escrutinio provisional: ${formatPct(count.counted, lang)}% escrutado`,
+                              },
+                              lang,
+                            )
+                          : t(
+                              {
+                                en: "No official 2026 count",
+                                es: "Sin escrutinio oficial de 2026",
+                              },
+                              lang,
+                            )}
+                      </h2>
+                    </div>
+                    <div className="flex min-w-0 flex-[1_1_380px] flex-col items-start gap-1">
+                      <p className="text-[15.5px] leading-[1.6]">
+                        {count
+                          ? t(
+                              {
+                                en: "These figures are copied by hand from what outlets report, with the outlet named each time. They can lag the ministry’s live page by some minutes. The official provisional count is on Infoelectoral.",
+                                es: "Estas cifras se copian a mano de lo que publican los medios, con el medio citado en cada caso. Pueden ir unos minutos por detrás de la página en directo del ministerio. El escrutinio provisional oficial está en Infoelectoral.",
+                              },
+                              lang,
+                            )
+                          : t(
+                              {
+                                en: "Stations have not reported a 2026 result. This board will not fill itself with a projection dressed up as a count. When Interior publishes the provisional scrutiny, it will be on Infoelectoral. Until then, the only votes on this page are the official result of 23 July 2023.",
+                                es: "Las mesas no han dado un resultado de 2026. Este tablero no se rellena con una proyección disfrazada de recuento. Cuando Interior publique el escrutinio provisional, estará en Infoelectoral. Hasta entonces, los únicos votos de esta página son el resultado oficial del 23 de julio de 2023.",
+                              },
+                              lang,
+                            )}
+                      </p>
+                      <a
+                        className={`${LINK} text-[15px]`}
+                        href="https://infoelectoral.interior.gob.es"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Infoelectoral
+                        <ExternalLink className="size-4" aria-hidden="true" />
+                      </a>
+                    </div>
+                  </div>
+                </section>
+                {count && <CountBoard snapshot={count} lang={lang} />}
+                {/* Before the mainland closes, turnout is the only figure there is, so it leads. */}
+                {!count && !mainlandClosed && electionDay && <TurnoutBlock lang={lang} />}
+                <EstimatesPanel lang={lang} now={now} />
+                {(count || mainlandClosed) && electionDay && <TurnoutBlock lang={lang} />}
               </div>
-              <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
-                {CANDIDATES.map((c) => {
-                  const party = PARTIES[c.party];
-                  const base = c.photo.replace(/\.jpg$/, "");
-                  return (
-                    <li key={c.party}>
-                      <picture>
-                        <source
-                          type="image/webp"
-                          srcSet={`${base}-240.webp 240w, ${base}-320.webp 320w, ${base}-480.webp 480w`}
-                          sizes="(min-width: 1024px) 270px, 45vw"
-                        />
-                        <img
-                          src={c.photo}
-                          alt={c.name}
-                          width={480}
-                          height={480}
-                          loading="lazy"
-                          decoding="async"
-                          className="aspect-square w-full bg-raised object-cover"
-                        />
-                      </picture>
-                      <div className="h-1" style={{ background: party.color }} />
-                      <div className="flex flex-col gap-2 pt-4">
-                        <p className="flex flex-wrap items-center gap-x-2 text-[13px] leading-normal">
-                          <span
-                            aria-hidden="true"
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{ background: party.color }}
-                          />
-                          <span className="font-bold">{party.short}</span>
-                          <span className="text-muted">{t(party.name, lang)}</span>
+            }
+            after={
+              showPolls ? (
+                <>
+                  <div id="polls" className="scroll-mt-28 border-t border-ink">
+                    <section
+                      className={`${WRAP} flex flex-wrap items-end justify-between gap-x-16 gap-y-7 pt-8 pb-8 md:pt-14`}
+                    >
+                      <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-4">
+                        <h2 className={PART}>
+                          {t(
+                            {
+                              en: "Last polls before the ban",
+                              es: "Últimos sondeos antes de la veda",
+                            },
+                            lang,
+                          )}
+                        </h2>
+                        <p className="max-w-[70ch] text-base leading-[1.6]">
+                          {t(
+                            {
+                              en: "Compared with the official 2023 result, the private polls had Vox near 18% (it took 12.4%) and the broad-left list near 6–7% (Sumar took 12.3%, and Podemos is running separately this time). CIS, the state pollster, still had PSOE on 34.4% and PP on 24.9%.",
+                              es: "Frente al resultado oficial de 2023, los sondeos privados dejaban a Vox cerca del 18% (sacó el 12,4%) y a la lista de la izquierda amplia cerca del 6–7% (Sumar sacó el 12,3%, y Podemos concurre por separado). El CIS, el instituto público, aún daba al PSOE un 34,4% y al PP un 24,9%.",
+                            },
+                            lang,
+                          )}
                         </p>
-                        <h3 className={H3}>{c.name}</h3>
-                        <p className="text-sm leading-normal text-muted">{t(c.role, lang)}</p>
                       </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="mt-5 text-[12.5px] leading-[1.6] text-muted">
+                      <div
+                        className="flex w-full rounded-[2px] border border-ink md:w-auto"
+                        role="group"
+                        aria-label={t(
+                          { en: "Which polls to show", es: "Qué sondeos mostrar" },
+                          lang,
+                        )}
+                      >
+                        {FILTERS.map((item) => {
+                          const on = filter === item.id;
+                          const count =
+                            item.id === "all"
+                              ? POLLS.length
+                              : POLLS.filter((p) => p.kind === item.id).length;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => setFilter(item.id)}
+                              className={`flex h-11 flex-1 items-center justify-center gap-1.5 border-l border-line px-2 text-[13px] font-semibold first:border-l-0 sm:gap-2 sm:px-3 sm:text-sm md:flex-none md:px-4 ${
+                                on ? "bg-ink text-inv" : "text-ink"
+                              }`}
+                            >
+                              {t(item.label, lang)}
+                              <span
+                                className={`font-mono text-[11px] tabular-nums ${on ? "" : "text-muted"}`}
+                              >
+                                {count}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+
+                    <section className={`${WRAP} hidden xl:block`}>
+                      <div className="flex justify-end pb-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenNotes(allNotesOpen ? [] : visible.map((poll) => poll.id))
+                          }
+                          className={`${LINK} text-sm`}
+                        >
+                          {allNotesOpen
+                            ? t(
+                                {
+                                  en: "Hide all graphs and notes",
+                                  es: "Ocultar todos los gráficos y notas",
+                                },
+                                lang,
+                              )
+                            : t(
+                                {
+                                  en: "Show all graphs and notes",
+                                  es: "Ver todos los gráficos y notas",
+                                },
+                                lang,
+                              )}
+                        </button>
+                      </div>
+                      <PollTable
+                        polls={visible}
+                        lang={lang}
+                        open={openNotes}
+                        onToggle={toggleNote}
+                      />
+                    </section>
+
+                    <section className={`${WRAP} xl:hidden`}>
+                      <div className="grid gap-x-10 border-b border-line md:grid-cols-2">
+                        {visible.map((poll) => (
+                          <PollCard key={poll.id} poll={poll} lang={lang} />
+                        ))}
+                      </div>
+                    </section>
+
+                    <section className={`${WRAP} pt-2 pb-16`}>
+                      <ul className="columns-1 gap-x-14 border-t border-ink pt-5 text-[13px] leading-[1.55] text-muted md:columns-2">
+                        <li className="break-inside-avoid pb-2.5">
+                          {t(
+                            {
+                              en: "A dash means “not in this release”, not zero.",
+                              es: "Una raya significa «no está en esta entrega», no cero.",
+                            },
+                            lang,
+                          )}
+                        </li>
+                        <li className="break-inside-avoid pb-2.5">
+                          {t(
+                            {
+                              en: "CIS printed no seats. Congress is not a national proportional system, so a vote share is not a seat.",
+                              es: "El CIS no publicó escaños. El Congreso no es proporcional nacional, así que un porcentaje no es un escaño.",
+                            },
+                            lang,
+                          )}
+                        </li>
+                        <li className="break-inside-avoid pb-2.5">
+                          {t(
+                            {
+                              en: "PP + Vox adds the PP and Vox seats each release printed. An asterisk marks a release that printed the pair without a split.",
+                              es: "PP + Vox suma los escaños de PP y de Vox que publicó cada entrega. El asterisco marca una entrega que publicó la suma sin reparto.",
+                            },
+                            lang,
+                          )}
+                        </li>
+                        <li className="break-inside-avoid pb-2.5">
+                          {t(
+                            {
+                              en: "A model’s simulation intervals are not a poll’s range, so they are not added up in the PP + Vox column.",
+                              es: "Los intervalos de simulación de un modelo no son la horquilla de un sondeo, así que no se suman en la columna PP + Vox.",
+                            },
+                            lang,
+                          )}
+                        </li>
+                      </ul>
+                    </section>
+                  </div>
+                  <div id="blocs" className="scroll-mt-28 border-t border-ink">
+                    <BlocsView lang={lang} />
+                  </div>
+                  {mainlandClosed && (
+                    <div className={`${WRAP} pb-12`}>
+                      <button
+                        type="button"
+                        onClick={() => setPollsOpen(false)}
+                        className={`${LINK} text-[15px]`}
+                      >
+                        {t(
+                          { en: "Hide the campaign polls", es: "Ocultar los sondeos de campaña" },
+                          lang,
+                        )}
+                        <ChevronDown className="size-4 rotate-180" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <section id="polls" className="scroll-mt-28 border-t border-ink">
+                  <span id="blocs" />
+                  <div className={`${WRAP} flex flex-col items-start gap-3 pt-10 pb-12`}>
+                    <Badge kind="media" lang={lang} />
+                    <h2 className={PART}>
+                      {t(
+                        { en: "Campaign polls and blocs", es: "Sondeos de campaña y bloques" },
+                        lang,
+                      )}
+                    </h2>
+                    <p className="max-w-[64ch] text-base leading-[1.6] text-muted">
+                      {t(
+                        {
+                          en: "The polls published before the vote, and how they added up by bloc. With stations closed they are reference material, so they are folded away.",
+                          es: "Los sondeos publicados antes de la votación y cómo sumaban por bloques. Con los colegios cerrados son material de referencia, así que están plegados.",
+                        },
+                        lang,
+                      )}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPollsOpen(true)}
+                      className={`${LINK} text-[15px]`}
+                    >
+                      {t(
+                        { en: "Show the campaign polls", es: "Mostrar los sondeos de campaña" },
+                        lang,
+                      )}
+                      <ChevronDown className="size-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </section>
+              )
+            }
+          />
+        )}
+
+        {tab === "2023" && (
+          <>
+            <section className={`${WRAP} pt-8 pb-10 md:pt-14`}>
+              <p className={`flex items-center gap-2 ${LABEL} text-gold-ink`}>
+                <History className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                {t({ en: "Historical data", es: "Datos históricos" }, lang)}
+              </p>
+              <h1 className={`mt-4 ${H1}`}>
                 {t(
                   {
-                    en: "Portraits, in order: Alberto Núñez Feijóo (European People’s Party, CC BY 2.0), Pedro Sánchez (Pool Moncloa), Santiago Abascal (Vox España, CC0), Ada Colau (Laura Guerrero / Barcelona City Council, CC BY 4.0). Via Wikimedia Commons.",
-                    es: "Retratos, en este orden: Alberto Núñez Feijóo (European People’s Party, CC BY 2.0), Pedro Sánchez (Pool Moncloa), Santiago Abascal (Vox España, CC0), Ada Colau (Laura Guerrero / Ayuntamiento de Barcelona, CC BY 4.0). Vía Wikimedia Commons.",
+                    en: "The last election: 23 July 2023",
+                    es: "Las últimas elecciones: 23 de julio de 2023",
+                  },
+                  lang,
+                )}
+              </h1>
+              <p className="mt-4 max-w-[72ch] text-base leading-[1.6]">
+                {t(
+                  {
+                    en: "Everything on this page is about the general election of 23 July 2023: the official result, and what the final polls said before it. None of it is a 2026 figure.",
+                    es: "Todo en esta página se refiere a las elecciones generales del 23 de julio de 2023: el resultado oficial y lo que decían los últimos sondeos. Nada de esto es una cifra de 2026.",
                   },
                   lang,
                 )}
               </p>
             </section>
-          </>
-        )}
-
-        {tab === "live" && <LiveView feed={live} lang={lang} now={now} kicker={phaseKicker} />}
-
-        {tab === "polls" && (
-          <>
-            <section
-              className={`${WRAP} flex flex-wrap items-end justify-between gap-x-16 gap-y-7 pt-8 pb-8 md:pt-14`}
-            >
-              <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-4">
-                <h1 className={H1}>
-                  {t(
-                    { en: "Last polls before the ban", es: "Últimos sondeos antes de la veda" },
-                    lang,
-                  )}
-                </h1>
-                <p className="max-w-[70ch] text-base leading-[1.6]">
-                  {t(
-                    {
-                      en: "Compared with the official 2023 result, the private polls had Vox near 18% (it took 12.4%) and the broad-left list near 6–7% (Sumar took 12.3%, and Podemos is running separately this time). CIS, the state pollster, still had PSOE on 34.4% and PP on 24.9%.",
-                      es: "Frente al resultado oficial de 2023, los sondeos privados dejaban a Vox cerca del 18% (sacó el 12,4%) y a la lista de la izquierda amplia cerca del 6–7% (Sumar sacó el 12,3%, y Podemos concurre por separado). El CIS, el instituto público, aún daba al PSOE un 34,4% y al PP un 24,9%.",
-                    },
-                    lang,
-                  )}
-                </p>
-              </div>
-              <div
-                className="flex w-full rounded-[2px] border border-ink md:w-auto"
-                role="group"
-                aria-label={t({ en: "Which polls to show", es: "Qué sondeos mostrar" }, lang)}
-              >
-                {FILTERS.map((item) => {
-                  const on = filter === item.id;
-                  const count =
-                    item.id === "all"
-                      ? POLLS.length
-                      : POLLS.filter((p) => p.kind === item.id).length;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setFilter(item.id)}
-                      className={`flex h-11 flex-1 items-center justify-center gap-1.5 border-l border-line px-2 text-[13px] font-semibold first:border-l-0 sm:gap-2 sm:px-3 sm:text-sm md:flex-none md:px-4 ${
-                        on ? "bg-ink text-inv" : "text-ink"
-                      }`}
-                    >
-                      {t(item.label, lang)}
-                      <span
-                        className={`font-mono text-[11px] tabular-nums ${on ? "" : "text-muted"}`}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className={`${WRAP} hidden xl:block`}>
-              <div className="flex justify-end pb-2">
-                <button
-                  type="button"
-                  onClick={() => setOpenNotes(allNotesOpen ? [] : visible.map((poll) => poll.id))}
-                  className={`${LINK} text-sm`}
-                >
-                  {allNotesOpen
-                    ? t(
-                        {
-                          en: "Hide all graphs and notes",
-                          es: "Ocultar todos los gráficos y notas",
-                        },
-                        lang,
-                      )
-                    : t(
-                        { en: "Show all graphs and notes", es: "Ver todos los gráficos y notas" },
-                        lang,
-                      )}
-                </button>
-              </div>
-              <PollTable polls={visible} lang={lang} open={openNotes} onToggle={toggleNote} />
-            </section>
-
-            <section className={`${WRAP} xl:hidden`}>
-              <div className="grid gap-x-10 border-b border-line md:grid-cols-2">
-                {visible.map((poll) => (
-                  <PollCard key={poll.id} poll={poll} lang={lang} />
-                ))}
-              </div>
-            </section>
-
-            <section className={`${WRAP} pt-2 pb-16`}>
-              <ul className="columns-1 gap-x-14 border-t border-ink pt-5 text-[13px] leading-[1.55] text-muted md:columns-2">
-                <li className="break-inside-avoid pb-2.5">
-                  {t(
-                    {
-                      en: "A dash means “not in this release”, not zero.",
-                      es: "Una raya significa «no está en esta entrega», no cero.",
-                    },
-                    lang,
-                  )}
-                </li>
-                <li className="break-inside-avoid pb-2.5">
-                  {t(
-                    {
-                      en: "CIS printed no seats. Congress is not a national proportional system, so a vote share is not a seat.",
-                      es: "El CIS no publicó escaños. El Congreso no es proporcional nacional, así que un porcentaje no es un escaño.",
-                    },
-                    lang,
-                  )}
-                </li>
-                <li className="break-inside-avoid pb-2.5">
-                  {t(
-                    {
-                      en: "PP + Vox adds the PP and Vox seats each release printed. An asterisk marks a release that printed the pair without a split.",
-                      es: "PP + Vox suma los escaños de PP y de Vox que publicó cada entrega. El asterisco marca una entrega que publicó la suma sin reparto.",
-                    },
-                    lang,
-                  )}
-                </li>
-                <li className="break-inside-avoid pb-2.5">
-                  {t(
-                    {
-                      en: "A model’s simulation intervals are not a poll’s range, so they are not added up in the PP + Vox column.",
-                      es: "Los intervalos de simulación de un modelo no son la horquilla de un sondeo, así que no se suman en la columna PP + Vox.",
-                    },
-                    lang,
-                  )}
-                </li>
-              </ul>
-            </section>
-          </>
-        )}
-
-        {tab === "blocs" && <BlocsView lang={lang} />}
-
-        {tab === "count" && (
-          <>
-            <section
-              className={`${WRAP} flex flex-wrap items-start gap-x-16 gap-y-6 pt-8 pb-12 md:pt-14`}
-            >
-              <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-5">
-                {phaseKicker}
-                <h1 className={H1}>
-                  {count
-                    ? t(
-                        {
-                          en: `Provisional count: ${formatPct(count.counted, lang)}% counted`,
-                          es: `Escrutinio provisional: ${formatPct(count.counted, lang)}% escrutado`,
-                        },
-                        lang,
-                      )
-                    : t(
-                        { en: "No official 2026 count", es: "Sin escrutinio oficial de 2026" },
-                        lang,
-                      )}
-                </h1>
-              </div>
-              <div className="flex min-w-0 flex-[1_1_380px] flex-col items-start gap-1">
-                <p className="text-[15.5px] leading-[1.6]">
-                  {count
-                    ? t(
-                        {
-                          en: "These figures are copied by hand from what outlets report, with the outlet named each time. They can lag the ministry’s live page by some minutes. The official provisional count is on Infoelectoral.",
-                          es: "Estas cifras se copian a mano de lo que publican los medios, con el medio citado en cada caso. Pueden ir unos minutos por detrás de la página en directo del ministerio. El escrutinio provisional oficial está en Infoelectoral.",
-                        },
-                        lang,
-                      )
-                    : t(
-                        {
-                          en: "Stations have not reported a 2026 result. This board will not fill itself with a projection dressed up as a count. When Interior publishes the provisional scrutiny, it will be on Infoelectoral. Until then, the only votes on this page are the official result of 23 July 2023.",
-                          es: "Las mesas no han dado un resultado de 2026. Este tablero no se rellena con una proyección disfrazada de recuento. Cuando Interior publique el escrutinio provisional, estará en Infoelectoral. Hasta entonces, los únicos votos de esta página son el resultado oficial del 23 de julio de 2023.",
-                        },
-                        lang,
-                      )}
-                </p>
-                <a
-                  className={`${LINK} text-[15px]`}
-                  href="https://infoelectoral.interior.gob.es"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Infoelectoral
-                  <ExternalLink className="size-4" aria-hidden="true" />
-                </a>
-              </div>
-            </section>
-
-            {count && <CountBoard snapshot={count} lang={lang} />}
-
-            {electionDay && <TurnoutBlock lang={lang} />}
 
             <section className="border-t border-ink">
               <div className={`${WRAP} pt-10 pb-16`}>
@@ -2561,120 +2826,242 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                 </div>
               </div>
             </section>
+
+            <Wings2023 lang={lang} />
+
+            <Polls2023 lang={lang} />
           </>
         )}
 
-        {tab === "vote" && (
+        {tab === "guide" && (
           <>
-            <section className={`${WRAP} pt-8 pb-10 md:pt-14`}>
-              <Badge kind="law" lang={lang} />
-              <h1 className={`mt-4 ${H1}`}>
-                {t({ en: "How the vote works", es: "Cómo es el voto" }, lang)}
-              </h1>
-            </section>
+            <div id="vote" className="scroll-mt-28">
+              <section className={`${WRAP} pt-8 pb-10 md:pt-14`}>
+                <Badge kind="law" lang={lang} />
+                <h1 className={`mt-4 ${H1}`}>
+                  {t({ en: "How the vote works", es: "Cómo es el voto" }, lang)}
+                </h1>
+              </section>
 
-            <section className={`${WRAP} pb-12`}>
-              <div className="grid gap-x-16 border-b border-line md:grid-cols-2">
-                {RULES.map((rule, index) => {
-                  const Icon = RULE_ICONS[index] ?? Vote;
-                  return (
-                    <article key={rule.title.en} className="border-t border-ink py-6">
-                      <h2 className={`flex items-center gap-2.5 ${H3}`}>
-                        <Icon
-                          className="size-[22px] shrink-0 text-gold-ink"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        {t(rule.title, lang)}
-                      </h2>
-                      <p className="mt-2 text-[15px] leading-[1.6]">{t(rule.body, lang)}</p>
-                    </article>
-                  );
-                })}
+              <section className={`${WRAP} pb-12`}>
+                <div className="grid gap-x-16 border-b border-line md:grid-cols-2">
+                  {RULES.map((rule, index) => {
+                    const Icon = RULE_ICONS[index] ?? Vote;
+                    return (
+                      <article key={rule.title.en} className="border-t border-ink py-6">
+                        <h2 className={`flex items-center gap-2.5 ${H3}`}>
+                          <Icon
+                            className="size-[22px] shrink-0 text-gold-ink"
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          {t(rule.title, lang)}
+                        </h2>
+                        <p className="mt-2 text-[15px] leading-[1.6]">{t(rule.body, lang)}</p>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className={`${WRAP} pb-16`}>
+                <Heading icon={MapPin}>
+                  {t({ en: "Largest constituencies", es: "Circunscripciones mayores" }, lang)}
+                </Heading>
+                <p className="mt-3 max-w-[70ch] text-[15px] leading-[1.6] text-muted">
+                  {t(
+                    {
+                      en: "From the annex of RD 806/2026, as reported when the decree was published. Not the full map of 52 districts.",
+                      es: "Del anexo del RD 806/2026, según se informó al publicarse el decreto. No es el mapa completo de las 52 circunscripciones.",
+                    },
+                    lang,
+                  )}
+                </p>
+                <ul className="mt-6 grid grid-cols-2 border-y border-ink sm:grid-cols-4">
+                  {PROVINCES.map((p) => (
+                    <li key={p.name.en} className="border-l border-line py-5 pr-1 pl-2.5 md:pl-5">
+                      <p className={`text-[40px] ${BIG}`}>{p.seats}</p>
+                      <p className={`mt-2.5 flex items-center gap-1.5 ${LABEL}`}>
+                        <MapPin className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+                        {t(p.name, lang)}
+                      </p>
+                      {p.note && <p className="mt-1 text-xs text-gold-ink">{t(p.note, lang)}</p>}
+                    </li>
+                  ))}
+                </ul>
+                <a
+                  className={`${LINK} mt-6 text-[15px]`}
+                  href="https://29neleccionesgenerales.es"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t({ en: "Official how-to-vote site", es: "Web oficial para votar" }, lang)}
+                  <ExternalLink className="size-4" aria-hidden="true" />
+                </a>
+              </section>
+            </div>
+
+            <section id="calendar" className="scroll-mt-28 border-t border-ink">
+              <div className={`${WRAP} pt-10 pb-12`}>
+                <div className="max-w-[760px]">
+                  <Heading icon={CalendarDays}>
+                    {t({ en: "Calendar", es: "Calendario" }, lang)}
+                  </Heading>
+                  {/* Latest first: what is still ahead sits on top, what has passed below. */}
+                  <ol reversed className="mt-4 border-b border-line">
+                    {[...CALENDAR].reverse().map((item) => {
+                      const tone = calendarTone(item.id, now);
+                      const text = tone === "past" ? "text-muted" : "";
+                      const StatusIcon =
+                        tone === "now" ? CircleDot : tone === "past" ? Check : CalendarClock;
+                      return (
+                        <li
+                          key={item.id}
+                          className="grid grid-cols-[112px_minmax(0,1fr)] gap-4 border-t border-line py-3.5"
+                        >
+                          <span
+                            className={`font-mono text-xs leading-normal tracking-[0.02em] uppercase ${text}`}
+                          >
+                            {t(item.when, lang)}
+                          </span>
+                          <div className="flex flex-col gap-1">
+                            <span
+                              className={`inline-flex items-center gap-1.5 font-mono text-[10.5px] tracking-[0.08em] uppercase ${
+                                tone === "now"
+                                  ? "text-gold-ink"
+                                  : tone === "past"
+                                    ? "text-muted"
+                                    : "text-ink"
+                              }`}
+                            >
+                              <StatusIcon
+                                className="size-3.5 shrink-0"
+                                strokeWidth={2}
+                                aria-hidden="true"
+                              />
+                              {tone === "now"
+                                ? t({ en: "Now", es: "Ahora" }, lang)
+                                : tone === "past"
+                                  ? t({ en: "Passed", es: "Pasado" }, lang)
+                                  : t({ en: "Ahead", es: "Por venir" }, lang)}
+                            </span>
+                            <p className={`text-sm leading-normal ${text}`}>{t(item.what, lang)}</p>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
               </div>
             </section>
 
-            <section className={`${WRAP} pb-16`}>
-              <Heading icon={MapPin}>
-                {t({ en: "Largest constituencies", es: "Circunscripciones mayores" }, lang)}
-              </Heading>
-              <p className="mt-3 max-w-[70ch] text-[15px] leading-[1.6] text-muted">
-                {t(
-                  {
-                    en: "From the annex of RD 806/2026, as reported when the decree was published. Not the full map of 52 districts.",
-                    es: "Del anexo del RD 806/2026, según se informó al publicarse el decreto. No es el mapa completo de las 52 circunscripciones.",
-                  },
-                  lang,
-                )}
-              </p>
-              <ul className="mt-6 grid grid-cols-2 border-y border-ink sm:grid-cols-4">
-                {PROVINCES.map((p) => (
-                  <li key={p.name.en} className="border-l border-line py-5 pr-1 pl-2.5 md:pl-5">
-                    <p className={`text-[40px] ${BIG}`}>{p.seats}</p>
-                    <p className={`mt-2.5 flex items-center gap-1.5 ${LABEL}`}>
-                      <MapPin className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
-                      {t(p.name, lang)}
-                    </p>
-                    {p.note && <p className="mt-1 text-xs text-gold-ink">{t(p.note, lang)}</p>}
-                  </li>
-                ))}
-              </ul>
-              <a
-                className={`${LINK} mt-6 text-[15px]`}
-                href="https://29neleccionesgenerales.es"
-                target="_blank"
-                rel="noreferrer"
-              >
-                {t({ en: "Official how-to-vote site", es: "Web oficial para votar" }, lang)}
-                <ExternalLink className="size-4" aria-hidden="true" />
-              </a>
-            </section>
-          </>
-        )}
+            <div id="standing" className="scroll-mt-28">
+              <section className={`${WRAP} pt-8 pb-16`}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-ink pt-6">
+                  <Heading icon={Users}>
+                    {t({ en: "Who is standing", es: "Quién se presenta" }, lang)}
+                  </Heading>
+                  <span className={`${LABEL} text-muted`}>
+                    {t({ en: "29 November", es: "29 de noviembre" }, lang)}
+                  </span>
+                </div>
+                <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-4">
+                  {CANDIDATES.map((c) => {
+                    const party = PARTIES[c.party];
+                    const base = c.photo.replace(/\.jpg$/, "");
+                    return (
+                      <li key={c.party}>
+                        <picture>
+                          <source
+                            type="image/webp"
+                            srcSet={`${base}-240.webp 240w, ${base}-320.webp 320w, ${base}-480.webp 480w`}
+                            sizes="(min-width: 1024px) 270px, 45vw"
+                          />
+                          <img
+                            src={c.photo}
+                            alt={c.name}
+                            width={480}
+                            height={480}
+                            loading="lazy"
+                            decoding="async"
+                            className="aspect-square w-full bg-raised object-cover"
+                          />
+                        </picture>
+                        <div className="h-1" style={{ background: party.color }} />
+                        <div className="flex flex-col gap-2 pt-4">
+                          <p className="flex flex-wrap items-center gap-x-2 text-[13px] leading-normal">
+                            <span
+                              aria-hidden="true"
+                              className="size-2.5 shrink-0 rounded-full"
+                              style={{ background: party.color }}
+                            />
+                            <span className="font-bold">{party.short}</span>
+                            <span className="text-muted">{t(party.name, lang)}</span>
+                          </p>
+                          <h3 className={H3}>{c.name}</h3>
+                          <p className="text-sm leading-normal text-muted">{t(c.role, lang)}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="mt-5 text-[12.5px] leading-[1.6] text-muted">
+                  {t(
+                    {
+                      en: "Portraits, in order: Alberto Núñez Feijóo (European People’s Party, CC BY 2.0), Pedro Sánchez (Pool Moncloa), Santiago Abascal (Vox España, CC0), Ada Colau (Laura Guerrero / Barcelona City Council, CC BY 4.0). Via Wikimedia Commons.",
+                      es: "Retratos, en este orden: Alberto Núñez Feijóo (European People’s Party, CC BY 2.0), Pedro Sánchez (Pool Moncloa), Santiago Abascal (Vox España, CC0), Ada Colau (Laura Guerrero / Ayuntamiento de Barcelona, CC BY 4.0). Vía Wikimedia Commons.",
+                    },
+                    lang,
+                  )}
+                </p>
+              </section>
+            </div>
 
-        {tab === "sources" && (
-          <>
-            <section className={`${WRAP} pt-8 pb-10 md:pt-14`}>
-              <h1 className={H1}>
-                {t(
-                  { en: "What is official, and what is not", es: "Qué es oficial y qué no" },
-                  lang,
-                )}
-              </h1>
-              <p className="mt-4 max-w-[75ch] text-base leading-[1.6] text-muted">
-                {t(
-                  {
-                    en: "Official means the state: the decree, the electoral law, the ministry’s count, or the state pollster. Media means a newspaper commissioned a poll. Model means someone averaged or simulated those polls. A model can be careful and still be wrong. None of the three is a ballot.",
-                    es: "Oficial significa el Estado: el decreto, la ley electoral, el recuento del ministerio o el instituto público. Medio significa que un periódico encargó un sondeo. Modelo significa que alguien promedió o simuló esos sondeos. Un modelo puede ser cuidadoso y aun así fallar. Ninguno de los tres es una urna.",
-                  },
-                  lang,
-                )}
-              </p>
-            </section>
+            <div id="sources" className="scroll-mt-28 border-t border-ink">
+              <section className={`${WRAP} pt-10 pb-10`}>
+                <h2 className={PART}>
+                  {t(
+                    { en: "What is official, and what is not", es: "Qué es oficial y qué no" },
+                    lang,
+                  )}
+                </h2>
+                <p className="mt-4 max-w-[75ch] text-base leading-[1.6] text-muted">
+                  {t(
+                    {
+                      en: "Official means the state: the decree, the electoral law, the ministry’s count, or the state pollster. Media means a newspaper commissioned a poll. Model means someone averaged or simulated those polls. A model can be careful and still be wrong. None of the three is a ballot.",
+                      es: "Oficial significa el Estado: el decreto, la ley electoral, el recuento del ministerio o el instituto público. Medio significa que un periódico encargó un sondeo. Modelo significa que alguien promedió o simuló esos sondeos. Un modelo puede ser cuidadoso y aun así fallar. Ninguno de los tres es una urna.",
+                    },
+                    lang,
+                  )}
+                </p>
+              </section>
 
-            <section className={`${WRAP} pb-16`}>
-              <ul className="grid gap-x-16 border-b border-line lg:grid-cols-2">
-                {SOURCES.map((source) => (
-                  <li
-                    key={source.id}
-                    className="flex flex-col items-start gap-2 border-t border-ink py-6"
-                  >
-                    <Badge kind={source.kind === "official" ? "law" : source.kind} lang={lang} />
-                    <h2 className={H3}>{source.name}</h2>
-                    <p className="max-w-[70ch] text-[15px] leading-[1.6]">{t(source.used, lang)}</p>
-                    <a
-                      className={`${LINK} text-sm break-all`}
-                      href={source.href}
-                      target="_blank"
-                      rel="noreferrer"
+              <section className={`${WRAP} pb-16`}>
+                <ul className="grid gap-x-16 border-b border-line lg:grid-cols-2">
+                  {SOURCES.map((source) => (
+                    <li
+                      key={source.id}
+                      className="flex flex-col items-start gap-2 border-t border-ink py-6"
                     >
-                      {source.href.replace("https://", "")}
-                      <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
+                      <Badge kind={source.kind === "official" ? "law" : source.kind} lang={lang} />
+                      <h2 className={H3}>{source.name}</h2>
+                      <p className="max-w-[70ch] text-[15px] leading-[1.6]">
+                        {t(source.used, lang)}
+                      </p>
+                      <a
+                        className={`${LINK} text-sm break-all`}
+                        href={source.href}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {source.href.replace("https://", "")}
+                        <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
           </>
         )}
       </main>

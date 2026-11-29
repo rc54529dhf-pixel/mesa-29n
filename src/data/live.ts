@@ -17,8 +17,8 @@ export const LIVE_PINNED: PinnedItem[] = [
     id: "results",
     title: bi("Results on election night", "Resultados en la noche electoral"),
     text: bi(
-      "After 20:00 on Sunday the ministry publishes the provisional count on Infoelectoral. It is not the proclamation.",
-      "A partir de las 20:00 del domingo el ministerio publica el escrutinio provisional en Infoelectoral. No es la proclamación.",
+      "From 21:00 on Sunday, once the Canary Islands have closed, the ministry publishes the provisional count. It is not the proclamation.",
+      "A partir de las 21:00 del domingo, con Canarias ya cerrada, el ministerio publica el escrutinio provisional. No es la proclamación.",
     ),
     link: {
       label: bi("Infoelectoral", "Infoelectoral"),
