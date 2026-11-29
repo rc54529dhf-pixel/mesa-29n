@@ -1103,10 +1103,17 @@ const TURNOUT_CUTS: { cut: TurnoutReading["cut"]; due: string }[] = [
   { cut: "18:00", due: "18:30" },
 ];
 
+/** Turnout is given to two decimals, the way the ministry publishes it. */
+function turnoutPct(value: number, lang: Lang): string {
+  return new Intl.NumberFormat(lang === "es" ? "es-ES" : "en-GB", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
 /** A change in percentage points, always with its sign. */
 function points(delta: number, lang: Lang): string {
-  const size = formatPct(Math.abs(Math.round(delta * 100) / 100), lang);
-  return `${delta < 0 ? "−" : "+"}${size}`;
+  return `${delta < 0 ? "−" : "+"}${turnoutPct(Math.abs(delta), lang)}`;
 }
 
 /**
@@ -1144,7 +1151,7 @@ function TurnoutBlock({ lang }: { lang: Lang }) {
                 <span
                   className={`block text-[length:clamp(38px,1.5rem_+_3vw,68px)] ${BIG} ${reading ? "" : "text-muted"}`}
                 >
-                  {reading ? `${formatPct(reading.pct, lang)}%` : "–"}
+                  {reading ? `${turnoutPct(reading.pct, lang)}%` : "–"}
                 </span>
                 <span className="mt-2.5 block text-[13.5px] leading-[1.5] md:text-[14.5px]">
                   {reading
@@ -1152,8 +1159,8 @@ function TurnoutBlock({ lang }: { lang: Lang }) {
                       ? null
                       : t(
                           {
-                            en: `2023 at the same hour: ${formatPct(reading.pct2023, lang)}%. Change: ${points(reading.pct - reading.pct2023, lang)} points.`,
-                            es: `2023 a la misma hora: ${formatPct(reading.pct2023, lang)}%. Diferencia: ${points(reading.pct - reading.pct2023, lang)} puntos.`,
+                            en: `2023 at the same hour: ${turnoutPct(reading.pct2023, lang)}%. Change: ${points(reading.pct - reading.pct2023, lang)} points.`,
+                            es: `2023 a la misma hora: ${turnoutPct(reading.pct2023, lang)}%. Diferencia: ${points(reading.pct - reading.pct2023, lang)} puntos.`,
                           },
                           lang,
                         )
