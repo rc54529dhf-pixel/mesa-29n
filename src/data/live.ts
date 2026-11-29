@@ -1,4 +1,4 @@
-import { bi, type Bi } from "./election";
+import { bi, type Bi, type PartyId } from "./election";
 
 /**
  * Official items pinned above the media headlines on the Live page. Added by
@@ -38,3 +38,27 @@ export const LIVE_PINNED: PinnedItem[] = [
     },
   },
 ];
+
+/**
+ * Exit polls and estimates that outlets publish on election night. Added by
+ * hand from the outlet's own report, never before mainland polls close at 20:00.
+ * An exit poll comes from interviews outside polling stations; an estimate is
+ * the outlet's own projection. Neither is a count.
+ */
+export type MediaEstimate = {
+  id: string;
+  type: "exit-poll" | "estimate";
+  /** The outlet that published it. Named first on the desk. */
+  outlet: string;
+  /** The survey agency that produced it. */
+  agency: string;
+  /** When the outlet published it. */
+  at: number;
+  seats: { party: PartyId; low: number; high: number }[];
+  shares: { party: PartyId; pct: number }[];
+  /** Anything the outlet said about how it was made. */
+  note?: Bi;
+  href: string;
+};
+
+export const LIVE_ESTIMATES: MediaEstimate[] = [];

@@ -46,6 +46,7 @@ import {
   SOURCES,
   WING_ORDER,
   WINGS,
+  TIMES,
   calendarTone,
   countdownTarget,
   formatInt,
@@ -65,7 +66,7 @@ import {
   type Poll,
   type WingId,
 } from "@/data/election";
-import { LIVE_PINNED } from "@/data/live";
+import { LIVE_ESTIMATES, LIVE_PINNED, type MediaEstimate } from "@/data/live";
 import type { LiveItem } from "@/lib/live/feeds";
 import { useLiveFeed, type LiveFeed } from "@/lib/live/use-live-feed";
 import type { Tab } from "@/lib/sections";
@@ -1095,6 +1096,134 @@ function headline(item: LiveItem, lang: Lang): string {
   return lang === "en" && item.titleEn ? item.titleEn : item.title;
 }
 
+function EstimateCard({ item, lang }: { item: MediaEstimate; lang: Lang }) {
+  const pp = item.seats.find((seat) => seat.party === "pp");
+  const vox = item.seats.find((seat) => seat.party === "vox");
+  return (
+    <article className="flex flex-col items-start gap-3 border-t border-ink pt-5 pb-6">
+      <p className={`${LABEL} text-gold-ink`}>
+        {item.type === "exit-poll"
+          ? t({ en: "Exit poll", es: "Sondeo a pie de urna" }, lang)
+          : t({ en: "Estimate", es: "Estimación" }, lang)}
+        {" · "}
+        {CLOCK.format(item.at)}
+      </p>
+      <div>
+        <h3 className={`flex items-center gap-2 ${H3}`}>
+          <Newspaper className="size-5 shrink-0 text-muted" strokeWidth={1.75} aria-hidden="true" />
+          {item.outlet}
+        </h3>
+        <p className="mt-0.5 text-sm text-muted">
+          {t(AGENCY, lang)}: {item.agency}
+        </p>
+      </div>
+      <SeatChips seats={item.seats} lang={lang} />
+      {pp && vox && (
+        <p className="text-[14.5px] leading-[1.5]">
+          {t(
+            {
+              en: `PP + Vox, adding the two ranges: ${seatLabel(pp.low + vox.low, pp.high + vox.high)} seats. A majority is ${MAJORITY}.`,
+              es: `PP + Vox, sumando las dos horquillas: ${seatLabel(pp.low + vox.low, pp.high + vox.high)} escaños. La mayoría absoluta son ${MAJORITY}.`,
+            },
+            lang,
+          )}
+        </p>
+      )}
+      {item.shares.length > 0 && (
+        <div className="w-full max-w-[520px]">
+          <ShareBars shares={item.shares} lang={lang} />
+        </div>
+      )}
+      {item.note && <p className="text-[14px] leading-[1.6] text-muted">{t(item.note, lang)}</p>}
+      <a className={`${LINK} text-sm`} href={item.href} target="_blank" rel="noreferrer">
+        {item.outlet}
+        <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+      </a>
+    </article>
+  );
+}
+
+/**
+ * What outlets report on election night: exit polls and their own estimates.
+ * Nothing is shown before mainland polls close, whatever the data file holds.
+ */
+function EstimatesPanel({ lang, now }: { lang: Lang; now: number }) {
+  const closed = now >= TIMES.peninsulaClose;
+  const items = closed ? [...LIVE_ESTIMATES].sort((a, b) => b.at - a.at) : [];
+  return (
+    <section className="border-t border-ink">
+      <div className={`${WRAP} pt-10 pb-10`}>
+        <div className="flex flex-col items-start gap-3">
+          <Badge kind="press" lang={lang} />
+          <Heading icon={BarChart3}>
+            {t(
+              { en: "Exit polls and estimates", es: "Sondeos a pie de urna y estimaciones" },
+              lang,
+            )}
+          </Heading>
+          <p className="max-w-[72ch] text-base leading-[1.6] text-muted">
+            {t(
+              {
+                en: "What outlets report on election night, added by hand from each outlet’s own article. An exit poll comes from interviews outside polling stations. An estimate is the outlet’s own projection. Neither is a count.",
+                es: "Lo que publican los medios en la noche electoral, añadido a mano a partir del artículo de cada medio. Un sondeo a pie de urna se hace con entrevistas a la salida de los colegios. Una estimación es una proyección propia del medio. Ninguno es un recuento.",
+              },
+              lang,
+            )}
+          </p>
+        </div>
+
+        {items.length === 0 ? (
+          <p
+            className="mt-6 max-w-[72ch] border-l-[3px] border-ink bg-raised px-4 py-3 text-[15px] leading-[1.6]"
+            role="status"
+          >
+            {closed
+              ? t(
+                  {
+                    en: "No exit poll or estimate has been added yet. The desk adds them as outlets publish them. The headlines below update on their own.",
+                    es: "Aún no se ha añadido ningún sondeo ni estimación. La mesa los incorpora a medida que los medios los publican. Los titulares de abajo se actualizan solos.",
+                  },
+                  lang,
+                )
+              : t(
+                  {
+                    en: "Nothing can be published yet. Exit polls may be released from 20:00, when mainland polling stations close. They will appear here.",
+                    es: "Aún no se puede publicar nada. Los sondeos a pie de urna pueden difundirse a partir de las 20:00, cuando cierran los colegios de la península. Aparecerán aquí.",
+                  },
+                  lang,
+                )}
+          </p>
+        ) : (
+          <div className="mt-6 grid gap-x-12 md:grid-cols-2">
+            {items.map((item) => (
+              <EstimateCard key={item.id} item={item} lang={lang} />
+            ))}
+          </div>
+        )}
+
+        <p className="mt-2 max-w-[72ch] text-[13.5px] leading-[1.6] text-muted">
+          {t(
+            {
+              en: "The official provisional count is published by the Interior Ministry on",
+              es: "El escrutinio provisional oficial lo publica el Ministerio del Interior en",
+            },
+            lang,
+          )}{" "}
+          <a
+            className="font-semibold text-ink underline decoration-gold underline-offset-4"
+            href="https://infoelectoral.interior.gob.es"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Infoelectoral
+          </a>
+          .
+        </p>
+      </div>
+    </section>
+  );
+}
+
 /** One line on the first page: the newest headline, linking to the Live page. */
 function LatestStrip({ feed, lang }: { feed: LiveFeed; lang: Lang }) {
   // The newest headline that is plainly about the vote, not just one that names a candidate.
@@ -1196,6 +1325,8 @@ function LiveView({
           </ul>
         </aside>
       </section>
+
+      <EstimatesPanel lang={lang} now={now} />
 
       <section className="border-t border-ink">
         <div className={`${WRAP} pt-10 pb-16`}>
