@@ -748,8 +748,8 @@ export const RULES: { title: Bi; body: Bi }[] = [
   {
     title: bi("What is official on the night", "Qué es oficial esa noche"),
     body: bi(
-      "After 20:00 the ministry publishes a provisional count. It is not the proclamation. Provincial electoral boards finish the official scrutiny afterwards. The new Congress and Senate meet on 23 December at 10:00.",
-      "A partir de las 20:00 el ministerio publica un escrutinio provisional. No es la proclamación. Las juntas electorales provinciales cierran el escrutinio oficial después. El Congreso y el Senado nuevos se reúnen el 23 de diciembre a las 10:00.",
+      "From 21:00, once the Canary Islands have closed, the ministry publishes a provisional count. It is not the proclamation. Provincial electoral boards finish the official scrutiny afterwards. The new Congress and Senate meet on 23 December at 10:00.",
+      "A partir de las 21:00, con Canarias ya cerrada, el ministerio publica un escrutinio provisional. No es la proclamación. Las juntas electorales provinciales cierran el escrutinio oficial después. El Congreso y el Senado nuevos se reúnen el 23 de diciembre a las 10:00.",
     ),
   },
 ];
