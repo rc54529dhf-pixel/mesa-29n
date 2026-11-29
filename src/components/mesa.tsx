@@ -66,6 +66,7 @@ import {
   type Poll,
   type WingId,
 } from "@/data/election";
+import { latestCount, pairSeats, type CountSnapshot } from "@/data/count";
 import { LIVE_ESTIMATES, LIVE_PINNED, type MediaEstimate } from "@/data/live";
 import type { LiveItem } from "@/lib/live/feeds";
 import { useLiveFeed, type LiveFeed } from "@/lib/live/use-live-feed";
@@ -1096,6 +1097,187 @@ function headline(item: LiveItem, lang: Lang): string {
   return lang === "en" && item.titleEn ? item.titleEn : item.title;
 }
 
+function countRowName(row: CountSnapshot["rows"][number]): string {
+  return row.party ? PARTIES[row.party].short : (row.label ?? "");
+}
+
+/** Where a snapshot of the count was read, in one sentence. */
+function countSource(snapshot: CountSnapshot, lang: Lang): string {
+  return t(
+    {
+      en: `As reported by ${snapshot.source.outlet}, ${snapshot.source.basis.en}, at ${CLOCK.format(snapshot.at)} Madrid time.`,
+      es: `Según ${snapshot.source.outlet}, ${snapshot.source.basis.es}, a las ${CLOCK.format(snapshot.at)} (hora de Madrid).`,
+    },
+    lang,
+  );
+}
+
+/** The seats in the newest snapshot of the count. A full bar is a majority. */
+function CountBoard({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang }) {
+  const rows = [...snapshot.rows].sort((a, b) => b.seats - a.seats);
+  const right = pairSeats(snapshot, "pp", "vox");
+  return (
+    <section className="border-t border-ink">
+      <div className={`${WRAP} pt-10 pb-12`}>
+        <div className="flex flex-col items-start gap-3">
+          <Badge kind="press" lang={lang} />
+          <Heading icon={Landmark}>
+            {t({ en: "Seats so far", es: "Escaños por ahora" }, lang)}
+          </Heading>
+          <p className="max-w-[72ch] text-base leading-[1.6]">
+            {countSource(snapshot, lang)}{" "}
+            {t(
+              {
+                en: "A provisional count moves until the last station reports. It is not the proclamation.",
+                es: "Un escrutinio provisional cambia hasta que informa la última mesa. No es la proclamación.",
+              },
+              lang,
+            )}
+          </p>
+        </div>
+        <ol className="mt-6 max-w-[860px] border-b border-line">
+          {rows.map((row) => (
+            <li
+              key={row.party ?? row.label}
+              className="grid grid-cols-[5.25rem_minmax(0,1fr)_2.75rem_3.75rem] items-center gap-3 border-t border-line py-3 first:border-t-ink sm:grid-cols-[8rem_minmax(0,1fr)_3.5rem_4.5rem]"
+            >
+              <span className="flex min-w-0 items-center gap-2 text-[15px] font-semibold">
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full"
+                  style={{
+                    background: row.party ? PARTIES[row.party].color : "var(--color-muted)",
+                  }}
+                />
+                <span className="truncate">{countRowName(row)}</span>
+              </span>
+              <span className="h-2 bg-line" aria-hidden="true">
+                <span
+                  className="block h-full"
+                  style={{
+                    width: `${Math.min(100, (row.seats / MAJORITY) * 100)}%`,
+                    background: row.party ? PARTIES[row.party].color : "var(--color-muted)",
+                  }}
+                />
+              </span>
+              <span className="text-right font-mono text-[15px] font-semibold tabular-nums">
+                {row.seats}
+              </span>
+              <span className={NUM}>
+                {row.pct === undefined ? "–" : `${formatPct(row.pct, lang)}%`}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-3 max-w-[72ch] text-[13.5px] leading-[1.6] text-muted">
+          {t(
+            {
+              en: `Columns: seats, then share of the vote. A full bar is ${MAJORITY} seats, a majority of the ${CONGRESS} in Congress.`,
+              es: `Columnas: escaños y porcentaje de voto. Una barra completa son ${MAJORITY} escaños, la mayoría absoluta de los ${CONGRESS} del Congreso.`,
+            },
+            lang,
+          )}
+        </p>
+        <dl className="mt-6 grid max-w-[860px] grid-cols-2 border-y border-ink sm:grid-cols-3">
+          <div className="border-l border-line py-5 pl-3 md:pl-5">
+            <dd className={`text-[length:clamp(34px,1.4rem_+_2vw,52px)] ${BIG}`}>
+              {formatPct(snapshot.counted, lang)}%
+            </dd>
+            <dt className="mt-2 text-[14px] font-semibold">
+              {t({ en: "Counted", es: "Escrutado" }, lang)}
+            </dt>
+          </div>
+          {right !== null && (
+            <div className="border-l border-line py-5 pl-3 md:pl-5">
+              <dd
+                className={`text-[length:clamp(34px,1.4rem_+_2vw,52px)] ${BIG} ${right >= MAJORITY ? "text-gold-ink" : ""}`}
+              >
+                {right}
+              </dd>
+              <dt className="mt-2 text-[14px] font-semibold">
+                {t(
+                  { en: `PP + Vox · majority ${MAJORITY}`, es: `PP + Vox · mayoría ${MAJORITY}` },
+                  lang,
+                )}
+              </dt>
+            </div>
+          )}
+          {snapshot.turnout !== undefined && (
+            <div className="border-l border-line py-5 pl-3 md:pl-5">
+              <dd className={`text-[length:clamp(34px,1.4rem_+_2vw,52px)] ${BIG}`}>
+                {formatPct(snapshot.turnout, lang)}%
+              </dd>
+              <dt className="mt-2 text-[14px] font-semibold">
+                {t({ en: "Turnout", es: "Participación" }, lang)}
+              </dt>
+            </div>
+          )}
+        </dl>
+        <div className="mt-3 flex flex-wrap gap-x-8">
+          <a
+            className={`${LINK} text-sm`}
+            href={snapshot.source.href}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {snapshot.source.outlet}
+            <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+          </a>
+          <a
+            className={`${LINK} text-sm`}
+            href="https://infoelectoral.interior.gob.es"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Infoelectoral
+            <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** A short pointer to the count, for the first page and the Live page. */
+function CountPointer({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang }) {
+  const top = [...snapshot.rows].sort((a, b) => b.seats - a.seats).slice(0, 4);
+  return (
+    <>
+      <Badge kind="press" lang={lang} />
+      <h2 className="text-[26px] leading-[1.15] font-semibold tracking-[-0.025em]">
+        {t(
+          {
+            en: `Provisional count: ${formatPct(snapshot.counted, lang)}% counted`,
+            es: `Escrutinio provisional: ${formatPct(snapshot.counted, lang)}% escrutado`,
+          },
+          lang,
+        )}
+      </h2>
+      <ul className="flex flex-wrap gap-2">
+        {top.map((row) => (
+          <li
+            key={row.party ?? row.label}
+            className="flex items-center gap-2 border border-line px-2 py-1 text-[13px]"
+          >
+            <span
+              className="size-2 rounded-full"
+              style={{ background: row.party ? PARTIES[row.party].color : "var(--color-muted)" }}
+            />
+            <span className="font-semibold">{countRowName(row)}</span>
+            <span className="font-mono tabular-nums">{row.seats}</span>
+            <span className="text-muted">{t({ en: "seats", es: "esc." }, lang)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-[14.5px] leading-[1.6]">{countSource(snapshot, lang)}</p>
+      <SectionLink to="count" className={`${LINK} text-[15px]`}>
+        {t({ en: "See the count", es: "Ver el escrutinio" }, lang)}
+        <ArrowRight className="size-4" aria-hidden="true" />
+      </SectionLink>
+    </>
+  );
+}
+
 function EstimateCard({ item, lang }: { item: MediaEstimate; lang: Lang }) {
   const pp = item.seats.find((seat) => seat.party === "pp");
   const vox = item.seats.find((seat) => seat.party === "vox");
@@ -1150,9 +1332,15 @@ function EstimateCard({ item, lang }: { item: MediaEstimate; lang: Lang }) {
 function EstimatesPanel({ lang, now }: { lang: Lang; now: number }) {
   const closed = now >= TIMES.peninsulaClose;
   const items = closed ? [...LIVE_ESTIMATES].sort((a, b) => b.at - a.at) : [];
+  const count = latestCount(now);
   return (
     <section className="border-t border-ink">
       <div className={`${WRAP} pt-10 pb-10`}>
+        {count && (
+          <div className="mb-10 flex max-w-[860px] flex-col items-start gap-3 border-t-[3px] border-ink bg-raised px-6 pt-6 pb-5">
+            <CountPointer snapshot={count} lang={lang} />
+          </div>
+        )}
         <div className="flex flex-col items-start gap-3">
           <Badge kind="press" lang={lang} />
           <Heading icon={BarChart3}>
@@ -1564,6 +1752,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
 
   const phase = phaseAt(now);
   const silence = pollSilence(now);
+  // The newest count figures read from an outlet; null until results may be published.
+  const count = latestCount(now);
   const target = countdownTarget(phase);
   const remain = target ? splitRemaining(target.at - now) : null;
   const bloc = rightBlocSpan();
@@ -1695,13 +1885,21 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                     </div>
                   ) : (
                     <p className="mt-3 border-t border-ink pt-4 text-[length:clamp(26px,1rem_+_2vw,40px)] leading-[1.1] font-medium tracking-[-0.03em]">
-                      {t(
-                        {
-                          en: "Provisional count can start. This desk does not invent one.",
-                          es: "El escrutinio provisional puede empezar. Esta mesa no se lo inventa.",
-                        },
-                        lang,
-                      )}
+                      {count
+                        ? t(
+                            {
+                              en: "The provisional count is under way. The figures here are as reported by media, with the source named.",
+                              es: "El escrutinio provisional está en marcha. Las cifras de aquí son las que publican los medios, con la fuente citada.",
+                            },
+                            lang,
+                          )
+                        : t(
+                            {
+                              en: "Provisional count can start. This desk does not invent one.",
+                              es: "El escrutinio provisional puede empezar. Esta mesa no se lo inventa.",
+                            },
+                            lang,
+                          )}
                     </p>
                   )}
                 </div>
@@ -1734,6 +1932,11 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                       lang,
                     )}
                   </p>
+                </aside>
+              )}
+              {!silence && count && (
+                <aside className="flex min-w-0 flex-[1_1_380px] flex-col items-start gap-3 border-t-[3px] border-ink bg-raised px-6 pt-6 pb-6">
+                  <CountPointer snapshot={count} lang={lang} />
                 </aside>
               )}
             </section>
@@ -2085,18 +2288,37 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
               <div className="flex min-w-0 flex-[999_1_520px] flex-col gap-5">
                 {phaseKicker}
                 <h1 className={H1}>
-                  {t({ en: "No official 2026 count", es: "Sin escrutinio oficial de 2026" }, lang)}
+                  {count
+                    ? t(
+                        {
+                          en: `Provisional count: ${formatPct(count.counted, lang)}% counted`,
+                          es: `Escrutinio provisional: ${formatPct(count.counted, lang)}% escrutado`,
+                        },
+                        lang,
+                      )
+                    : t(
+                        { en: "No official 2026 count", es: "Sin escrutinio oficial de 2026" },
+                        lang,
+                      )}
                 </h1>
               </div>
               <div className="flex min-w-0 flex-[1_1_380px] flex-col items-start gap-1">
                 <p className="text-[15.5px] leading-[1.6]">
-                  {t(
-                    {
-                      en: "Stations have not reported a 2026 result. This board will not fill itself with a projection dressed up as a count. When Interior publishes the provisional scrutiny, it will be on Infoelectoral. Until then, the only votes on this page are the official result of 23 July 2023.",
-                      es: "Las mesas no han dado un resultado de 2026. Este tablero no se rellena con una proyección disfrazada de recuento. Cuando Interior publique el escrutinio provisional, estará en Infoelectoral. Hasta entonces, los únicos votos de esta página son el resultado oficial del 23 de julio de 2023.",
-                    },
-                    lang,
-                  )}
+                  {count
+                    ? t(
+                        {
+                          en: "These figures are copied by hand from what outlets report, with the outlet named each time. They can lag the ministry’s live page by some minutes. The official provisional count is on Infoelectoral.",
+                          es: "Estas cifras se copian a mano de lo que publican los medios, con el medio citado en cada caso. Pueden ir unos minutos por detrás de la página en directo del ministerio. El escrutinio provisional oficial está en Infoelectoral.",
+                        },
+                        lang,
+                      )
+                    : t(
+                        {
+                          en: "Stations have not reported a 2026 result. This board will not fill itself with a projection dressed up as a count. When Interior publishes the provisional scrutiny, it will be on Infoelectoral. Until then, the only votes on this page are the official result of 23 July 2023.",
+                          es: "Las mesas no han dado un resultado de 2026. Este tablero no se rellena con una proyección disfrazada de recuento. Cuando Interior publique el escrutinio provisional, estará en Infoelectoral. Hasta entonces, los únicos votos de esta página son el resultado oficial del 23 de julio de 2023.",
+                        },
+                        lang,
+                      )}
                 </p>
                 <a
                   className={`${LINK} text-[15px]`}
@@ -2109,6 +2331,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                 </a>
               </div>
             </section>
+
+            {count && <CountBoard snapshot={count} lang={lang} />}
 
             <section className="border-t border-ink">
               <div className={`${WRAP} pt-10 pb-16`}>
