@@ -34,6 +34,34 @@ export type CountSnapshot = {
 /** Newest first. */
 export const COUNT_2026: CountSnapshot[] = [
   {
+    at: Date.parse("2026-11-30T08:55:00+01:00"),
+    counted: 99.99,
+    turnout: 79.52,
+    rows: [
+      { party: "pp", seats: 132, pct: 32.53 },
+      { party: "psoe", seats: 116, pct: 28.87 },
+      { party: "vox", seats: 52, pct: 16.1 },
+      { party: "erc", seats: 11, pct: 3 },
+      { party: "fa", seats: 10, pct: 5.07 },
+      { party: "bildu", seats: 7, pct: 1.81 },
+      { party: "junts", seats: 5, pct: 1.51 },
+      { party: "aa", seats: 4 },
+      { party: null, label: "Comprom\u00eds", seats: 3 },
+      { party: "bng", seats: 3 },
+      { party: "pnv", seats: 3 },
+      { party: "cc", seats: 2 },
+      { party: "upn", seats: 2 },
+    ],
+    source: {
+      outlet: "EL PA\u00cdS",
+      href: "https://elpais.com/espana/elecciones-generales/2026-11-30/resultados-y-reacciones-tras-las-elecciones-generales-29n-en-directo.html",
+      basis: {
+        en: "on its post-election live page on Monday 30 November; the Interior Ministry\u2019s results site showed the same seats, with its data timed at 03:12, and the groups below Junts and the turnout are read from it",
+        es: "en su directo postelectoral del lunes 30 de noviembre; la web de resultados del Ministerio del Interior mostraba los mismos esca\u00f1os, con datos de las 03:12, y de ella se toman los grupos por debajo de Junts y la participaci\u00f3n",
+      },
+    },
+  },
+  {
     at: Date.parse("2026-11-30T00:20:00+01:00"),
     counted: 99.56,
     turnout: 79.53,

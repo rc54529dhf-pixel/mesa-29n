@@ -1514,7 +1514,7 @@ function CountBoard({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang })
         <dl className="mt-6 grid max-w-[860px] grid-cols-2 border-y border-ink sm:grid-cols-3">
           <div className="border-l border-line py-5 pl-3 md:pl-5">
             <dd className={`text-[length:clamp(34px,1.4rem_+_2vw,52px)] ${BIG}`}>
-              {formatPct(snapshot.counted, lang)}%
+              {turnoutPct(snapshot.counted, lang)}%
             </dd>
             <dt className="mt-2 text-[14px] font-semibold">
               {t({ en: "Counted", es: "Escrutado" }, lang)}
@@ -1538,7 +1538,7 @@ function CountBoard({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang })
           {snapshot.turnout !== undefined && (
             <div className="border-l border-line py-5 pl-3 md:pl-5">
               <dd className={`text-[length:clamp(34px,1.4rem_+_2vw,52px)] ${BIG}`}>
-                {formatPct(snapshot.turnout, lang)}%
+                {turnoutPct(snapshot.turnout, lang)}%
               </dd>
               <dt className="mt-2 text-[14px] font-semibold">
                 {t({ en: "Turnout", es: "Participación" }, lang)}
@@ -1580,8 +1580,8 @@ function CountPointer({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang 
       <h2 className="text-[26px] leading-[1.15] font-semibold tracking-[-0.025em]">
         {t(
           {
-            en: `Provisional count: ${formatPct(snapshot.counted, lang)}% counted`,
-            es: `Escrutinio provisional: ${formatPct(snapshot.counted, lang)}% escrutado`,
+            en: `Provisional count: ${turnoutPct(snapshot.counted, lang)}% counted`,
+            es: `Escrutinio provisional: ${turnoutPct(snapshot.counted, lang)}% escrutado`,
           },
           lang,
         )}
@@ -2438,8 +2438,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                         {count
                           ? t(
                               {
-                                en: `Provisional count: ${formatPct(count.counted, lang)}% counted`,
-                                es: `Escrutinio provisional: ${formatPct(count.counted, lang)}% escrutado`,
+                                en: `Provisional count: ${turnoutPct(count.counted, lang)}% counted`,
+                                es: `Escrutinio provisional: ${turnoutPct(count.counted, lang)}% escrutado`,
                               },
                               lang,
                             )
