@@ -67,7 +67,7 @@ import {
   type Poll,
   type WingId,
 } from "@/data/election";
-import { latestCount, pairSeats, type CountSnapshot } from "@/data/count";
+import { OFFICIAL_RESULTS_HREF, latestCount, pairSeats, type CountSnapshot } from "@/data/count";
 import { POLLS_2023, POLLS_2023_SOURCE, type PastPoll } from "@/data/history";
 import { LIVE_ESTIMATES, LIVE_PINNED, type MediaEstimate } from "@/data/live";
 import type { LiveItem } from "@/lib/live/feeds";
@@ -80,7 +80,7 @@ type Edition = "day" | "night";
 
 const TABS: { id: Tab; icon: LucideIcon; label: Bi }[] = [
   { id: "now", icon: Clock, label: { en: "Topline", es: "Resumen" } },
-  { id: "live", icon: Radio, label: { en: "Live", es: "Directo" } },
+  { id: "live", icon: Landmark, label: { en: "Result", es: "Resultado" } },
   { id: "2023", icon: History, label: { en: "2023", es: "2023" } },
   { id: "guide", icon: BookOpen, label: { en: "Guide", es: "Guía" } },
 ];
@@ -92,6 +92,16 @@ const PHASE_LABEL: Record<Phase, Bi> = {
   open: { en: "Polls are open", es: "Colegios abiertos" },
   canaries: { en: "Mainland closed · Canaries voting", es: "Península cerrada · Canarias vota" },
   count: { en: "Polls closed", es: "Colegios cerrados" },
+  result: {
+    en: "Election held · provisional result",
+    es: "Elecciones celebradas · resultado provisional",
+  },
+};
+
+/** The ministry's results site, as a link label. */
+const RESULTS_SITE_LABEL: Bi = {
+  en: "Interior Ministry results site",
+  es: "Web de resultados del Ministerio del Interior",
 };
 
 const KIND_LABEL: Record<Kind, Bi> = {
@@ -1156,17 +1166,20 @@ function PollWingRow({ poll, lang }: { poll: Poll; lang: Lang }) {
   );
 }
 
-function SpreadChart({ lang }: { lang: Lang }) {
+function SpreadChart({ lang, result }: { lang: Lang; result?: number }) {
   const rows = spreadRows(lang);
   if (rows.length === 0) return null;
   const lows = rows.map((row) => row.low);
   const highs = rows.map((row) => row.high);
-  const start = Math.floor((Math.min(MAJORITY, ...lows) - 10) / 10) * 10;
-  const end = Math.ceil(Math.max(MAJORITY, ...highs) / 10) * 10;
+  const marks = result === undefined ? [MAJORITY] : [MAJORITY, result];
+  const start = Math.floor((Math.min(...marks, ...lows) - 10) / 10) * 10;
+  const end = Math.ceil(Math.max(...marks, ...highs) / 10) * 10;
   const at = (seats: number) => ((seats - start) / (end - start)) * 100;
   const ticks: number[] = [];
   for (let tick = start + 10; tick < end; tick += 10) {
-    if (tick - MAJORITY >= 10) ticks.push(tick);
+    // Leave room for the labels of the majority line and of the count.
+    const clear = marks.every((mark) => Math.abs(tick - mark) >= 5);
+    if (tick - MAJORITY >= 10 && clear) ticks.push(tick);
   }
   const grid =
     "grid grid-cols-[104px_minmax(0,1fr)_58px] gap-3 sm:grid-cols-[132px_minmax(0,1fr)_64px] sm:gap-4";
@@ -1185,6 +1198,14 @@ function SpreadChart({ lang }: { lang: Lang }) {
           >
             {MAJORITY}
           </span>
+          {result !== undefined && (
+            <span
+              className="absolute -translate-x-1/2 font-semibold text-ink"
+              style={{ left: `${at(result)}%` }}
+            >
+              {result}
+            </span>
+          )}
           {ticks.map((tick) => (
             <span
               key={tick}
@@ -1218,6 +1239,12 @@ function SpreadChart({ lang }: { lang: Lang }) {
                   className="absolute inset-y-0 w-px bg-gold"
                   style={{ left: `${at(MAJORITY)}%` }}
                 />
+                {result !== undefined && (
+                  <span
+                    className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-ink"
+                    style={{ left: `${at(result)}%` }}
+                  />
+                )}
                 <span
                   className={`absolute top-1/2 h-2.5 min-w-2.5 -translate-y-1/2 rounded-full border-2 border-ink ${
                     row.split ? "bg-ink" : "bg-transparent"
@@ -1239,8 +1266,8 @@ function SpreadChart({ lang }: { lang: Lang }) {
       <figcaption className="border-t border-line pt-3 text-[13px] leading-normal text-muted">
         {t(
           {
-            en: `Each row is a media outlet, with its survey agency underneath. A bar runs from a poll’s PP low plus Vox low to its PP high plus Vox high. A dot is a single printed figure. A hollow dot is a release that printed the pair without a split. The scale runs from ${start} to ${end} seats. The gold line is ${MAJORITY}.`,
-            es: `Cada fila es un medio, con su encuestadora debajo. Cada barra va del suelo del PP más el suelo de Vox al techo del PP más el techo de Vox en ese sondeo. Un punto es una cifra única publicada. Un punto hueco es una entrega que publicó la suma sin reparto. La escala va de ${start} a ${end} escaños. La línea dorada es ${MAJORITY}.`,
+            en: `Each row is a media outlet, with its survey agency underneath. A bar runs from a poll’s PP low plus Vox low to its PP high plus Vox high. A dot is a single printed figure. A hollow dot is a release that printed the pair without a split. The scale runs from ${start} to ${end} seats. The gold line is ${MAJORITY}.${result === undefined ? "" : ` The line at ${result} is the provisional count.`}`,
+            es: `Cada fila es un medio, con su encuestadora debajo. Cada barra va del suelo del PP más el suelo de Vox al techo del PP más el techo de Vox en ese sondeo. Un punto es una cifra única publicada. Un punto hueco es una entrega que publicó la suma sin reparto. La escala va de ${start} a ${end} escaños. La línea dorada es ${MAJORITY}.${result === undefined ? "" : ` La línea en ${result} es el escrutinio provisional.`}`,
           },
           lang,
         )}
@@ -1336,10 +1363,11 @@ function points(delta: number, lang: Lang): string {
 }
 
 /**
- * Turnout so far on election day: the two readings the ministry gives, each
- * beside the 2023 figure for the same hour and the place it was read.
+ * Turnout on election day: the two readings the ministry gave, each beside the
+ * 2023 figure for the same hour and the place it was read, and the turnout of
+ * the provisional count once there is one.
  */
-function TurnoutBlock({ lang }: { lang: Lang }) {
+function TurnoutBlock({ lang, closing }: { lang: Lang; closing?: number }) {
   const readings = TURNOUT_CUTS.map((slot) => ({ ...slot, reading: turnoutAt(slot.cut) }));
   const any = readings.some((slot) => slot.reading);
   return (
@@ -1348,19 +1376,26 @@ function TurnoutBlock({ lang }: { lang: Lang }) {
         <div className="flex flex-col items-start gap-3">
           <Badge kind={any ? "press" : "state"} lang={lang} />
           <Heading icon={Users}>
-            {t({ en: "Turnout so far", es: "Participación hasta ahora" }, lang)}
+            {t(
+              { en: "Turnout on election day", es: "Participación en la jornada electoral" },
+              lang,
+            )}
           </Heading>
           <p className="max-w-[72ch] text-base leading-[1.6] text-muted">
             {t(
               {
-                en: "The Interior Ministry gives two readings on election day, for voting up to 14:00 and up to 18:00, each about half an hour later. Turnout says how many people have voted, not for whom.",
-                es: "El Ministerio del Interior ofrece dos avances durante la jornada, con el voto hasta las 14:00 y hasta las 18:00, cada uno cerca de media hora después. La participación dice cuánta gente ha votado, no a quién.",
+                en: "The Interior Ministry gave two readings on election day, for voting up to 14:00 and up to 18:00. Turnout says how many people voted, not for whom.",
+                es: "El Ministerio del Interior ofreció dos avances durante la jornada, con el voto hasta las 14:00 y hasta las 18:00. La participación dice cuánta gente votó, no a quién.",
               },
               lang,
             )}
           </p>
         </div>
-        <dl className="mt-6 grid max-w-[860px] grid-cols-2 border-y border-ink">
+        <dl
+          className={`mt-6 grid max-w-[860px] grid-cols-2 border-y border-ink ${
+            closing === undefined ? "" : "md:grid-cols-3"
+          }`}
+        >
           {readings.map(({ cut, due, reading }) => (
             <div key={cut} className="border-l border-line py-5 pr-2 pl-3 md:pl-5">
               <dt className={`${LABEL} text-muted`}>
@@ -1388,8 +1423,48 @@ function TurnoutBlock({ lang }: { lang: Lang }) {
               </dd>
             </div>
           ))}
+          {closing !== undefined && (
+            <div className="col-span-2 border-t border-l border-line py-5 pr-2 pl-3 md:col-span-1 md:border-t-0 md:pl-5">
+              <dt className={`${LABEL} text-muted`}>
+                {t({ en: "At the close", es: "Al cierre" }, lang)}
+              </dt>
+              <dd className="mt-3">
+                <span className={`block text-[length:clamp(38px,1.5rem_+_3vw,68px)] ${BIG}`}>
+                  {turnoutPct(closing, lang)}%
+                </span>
+                <span className="mt-2.5 block text-[13.5px] leading-[1.5] md:text-[14.5px]">
+                  {t(
+                    {
+                      en: "Provisional count, voters resident in Spain. The votes from abroad are added in the general scrutiny.",
+                      es: "Escrutinio provisional, votantes residentes en España. El voto exterior se suma en el escrutinio general.",
+                    },
+                    lang,
+                  )}
+                </span>
+              </dd>
+            </div>
+          )}
         </dl>
         <ul className="mt-3 flex max-w-[860px] flex-col">
+          {closing !== undefined && (
+            <li className="text-[13.5px] leading-[1.6] text-muted">
+              {t(
+                {
+                  en: "Closing figure read with the provisional count on the",
+                  es: "Dato de cierre leído con el escrutinio provisional en la",
+                },
+                lang,
+              )}{" "}
+              <a
+                className="font-semibold text-ink underline decoration-gold underline-offset-4"
+                href={OFFICIAL_RESULTS_HREF}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {t(RESULTS_SITE_LABEL, lang)}
+              </a>
+            </li>
+          )}
           {readings.map(({ cut, reading }) =>
             reading ? (
               <li key={cut} className="text-[13.5px] leading-[1.6] text-muted">
@@ -1434,6 +1509,35 @@ function countRowName(row: CountSnapshot["rows"][number]): string {
   return row.party ? PARTIES[row.party].short : (row.label ?? "");
 }
 
+/** The three largest groups of a snapshot, as "PP 132, PSOE 116 and Vox 52". */
+function topThree(snapshot: CountSnapshot, lang: Lang): string {
+  const top = [...snapshot.rows].sort((a, b) => b.seats - a.seats).slice(0, 3);
+  const parts = top.map((row) => `${countRowName(row)} ${row.seats}`);
+  const last = parts.pop();
+  if (last === undefined) return "";
+  if (parts.length === 0) return last;
+  return `${parts.join(", ")} ${lang === "es" ? "y" : "and"} ${last}`;
+}
+
+/** The result in one sentence, for the first page. */
+function resultLine(snapshot: CountSnapshot, lang: Lang): string {
+  const top = [...snapshot.rows].sort((a, b) => b.seats - a.seats).slice(0, 3);
+  const [first, ...rest] = top.map((row) => `${countRowName(row)} ${row.seats}`);
+  if (first === undefined) return "";
+  const pair = pairSeats(snapshot, "pp", "vox");
+  const list = {
+    en: [`${first} seats`, ...rest].join(", "),
+    es: [`${first} escaños`, ...rest].join(", "),
+  };
+  return t(
+    {
+      en: `${list.en}.${pair === null ? "" : ` PP and Vox together have ${pair}; a majority is ${MAJORITY}.`}`,
+      es: `${list.es}.${pair === null ? "" : ` PP y Vox suman ${pair}; la mayoría son ${MAJORITY}.`}`,
+    },
+    lang,
+  );
+}
+
 /** Where a snapshot of the count was read, in one sentence. */
 function countSource(snapshot: CountSnapshot, lang: Lang): string {
   return t(
@@ -1455,14 +1559,14 @@ function CountBoard({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang })
         <div className="flex flex-col items-start gap-3">
           <Badge kind="press" lang={lang} />
           <Heading icon={Landmark}>
-            {t({ en: "Seats so far", es: "Escaños por ahora" }, lang)}
+            {t({ en: "Seats in Congress", es: "Escaños en el Congreso" }, lang)}
           </Heading>
           <p className="max-w-[72ch] text-base leading-[1.6]">
             {countSource(snapshot, lang)}{" "}
             {t(
               {
-                en: "A provisional count moves until the last station reports. It is not the proclamation.",
-                es: "Un escrutinio provisional cambia hasta que informa la última mesa. No es la proclamación.",
+                en: "This is the provisional count, not the proclamation. The electoral boards’ general scrutiny, from 4 to 7 December, adds the votes from abroad, so a seat can still change.",
+                es: "Este es el escrutinio provisional, no la proclamación. El escrutinio general de las juntas electorales, del 4 al 7 de diciembre, suma el voto exterior, así que aún puede cambiar algún escaño.",
               },
               lang,
             )}
@@ -1558,11 +1662,11 @@ function CountBoard({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang })
           </a>
           <a
             className={`${LINK} text-sm`}
-            href="https://infoelectoral.interior.gob.es"
+            href={OFFICIAL_RESULTS_HREF}
             target="_blank"
             rel="noreferrer"
           >
-            Infoelectoral
+            {t(RESULTS_SITE_LABEL, lang)}
             <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
           </a>
         </div>
@@ -1580,8 +1684,8 @@ function CountPointer({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang 
       <h2 className="text-[26px] leading-[1.15] font-semibold tracking-[-0.025em]">
         {t(
           {
-            en: `Provisional count: ${turnoutPct(snapshot.counted, lang)}% counted`,
-            es: `Escrutinio provisional: ${turnoutPct(snapshot.counted, lang)}% escrutado`,
+            en: `Provisional result: ${turnoutPct(snapshot.counted, lang)}% counted`,
+            es: `Resultado provisional: ${turnoutPct(snapshot.counted, lang)}% escrutado`,
           },
           lang,
         )}
@@ -1604,7 +1708,7 @@ function CountPointer({ snapshot, lang }: { snapshot: CountSnapshot; lang: Lang 
       </ul>
       <p className="text-[14.5px] leading-[1.6]">{countSource(snapshot, lang)}</p>
       <SectionLink to="live" hash="results" className={`${LINK} text-[15px]`}>
-        {t({ en: "See the count", es: "Ver el escrutinio" }, lang)}
+        {t({ en: "See the full result", es: "Ver el resultado completo" }, lang)}
         <ArrowRight className="size-4" aria-hidden="true" />
       </SectionLink>
     </>
@@ -1659,11 +1763,21 @@ function EstimateCard({ item, lang }: { item: MediaEstimate; lang: Lang }) {
 }
 
 /**
- * What outlets report on election night: exit polls and their own estimates.
+ * What outlets published on election night: exit polls and their own estimates.
  * Nothing is shown before mainland polls close, whatever the data file holds.
  */
 function EstimatesPanel({ lang, now }: { lang: Lang; now: number }) {
   const closed = now >= TIMES.peninsulaClose;
+  const count = latestCount(now);
+  const compare = count
+    ? t(
+        {
+          en: ` For comparison, the provisional count gave ${topThree(count, "en")}.`,
+          es: ` Como referencia, el escrutinio provisional dio ${topThree(count, "es")}.`,
+        },
+        lang,
+      )
+    : "";
   const items = closed ? [...LIVE_ESTIMATES].sort((a, b) => b.at - a.at) : [];
   return (
     <section className="border-t border-ink">
@@ -1672,15 +1786,18 @@ function EstimatesPanel({ lang, now }: { lang: Lang; now: number }) {
           <Badge kind="press" lang={lang} />
           <Heading icon={BarChart3}>
             {t(
-              { en: "Exit polls and estimates", es: "Sondeos a pie de urna y estimaciones" },
+              {
+                en: "Estimates published as polls closed",
+                es: "Estimaciones publicadas al cierre de los colegios",
+              },
               lang,
             )}
           </Heading>
           <p className="max-w-[72ch] text-base leading-[1.6] text-muted">
             {t(
               {
-                en: "What outlets report on election night, added by hand from each outlet’s own article. An exit poll comes from interviews outside polling stations. An estimate is the outlet’s own projection. Neither is a count.",
-                es: "Lo que publican los medios en la noche electoral, añadido a mano a partir del artículo de cada medio. Un sondeo a pie de urna se hace con entrevistas a la salida de los colegios. Una estimación es una proyección propia del medio. Ninguno es un recuento.",
+                en: `What outlets published on election night, added by hand from each outlet’s own article. An exit poll comes from interviews outside polling stations. An estimate is the outlet’s own projection. Neither is a count.${compare}`,
+                es: `Lo que publicaron los medios en la noche electoral, añadido a mano a partir del artículo de cada medio. Un sondeo a pie de urna se hace con entrevistas a la salida de los colegios. Una estimación es una proyección propia del medio. Ninguno es un recuento.${compare}`,
               },
               lang,
             )}
@@ -1719,18 +1836,18 @@ function EstimatesPanel({ lang, now }: { lang: Lang; now: number }) {
         <p className="mt-2 max-w-[72ch] text-[13.5px] leading-[1.6] text-muted">
           {t(
             {
-              en: "The official provisional count is published by the Interior Ministry on",
-              es: "El escrutinio provisional oficial lo publica el Ministerio del Interior en",
+              en: "The official provisional count is on the",
+              es: "El escrutinio provisional oficial está en la",
             },
             lang,
           )}{" "}
           <a
             className="font-semibold text-ink underline decoration-gold underline-offset-4"
-            href="https://infoelectoral.interior.gob.es"
+            href={OFFICIAL_RESULTS_HREF}
             target="_blank"
             rel="noreferrer"
           >
-            Infoelectoral
+            {t(RESULTS_SITE_LABEL, lang)}
           </a>
           .
         </p>
@@ -1808,8 +1925,8 @@ function LiveView({
           <h1 className={H1}>
             {t(
               {
-                en: "Live: results, headlines and polls",
-                es: "Directo: resultados, titulares y sondeos",
+                en: "The result, the headlines and the polls",
+                es: "El resultado, los titulares y los sondeos",
               },
               lang,
             )}
@@ -1817,8 +1934,8 @@ function LiveView({
           <p className="max-w-[64ch] text-base leading-[1.6] text-muted">
             {t(
               {
-                en: "Everything that moves on election day, on one page: turnout, exit polls and the count as outlets report them, the latest headlines, and the campaign polls for reference. Every figure names its source. Times are Madrid time.",
-                es: "Todo lo que se mueve en la jornada electoral, en una página: participación, sondeos a pie de urna y escrutinio según los publican los medios, los últimos titulares y los sondeos de campaña como referencia. Cada cifra cita su fuente. Las horas son las de Madrid.",
+                en: "The election of 29 November on one page: the provisional result as outlets reported it, turnout, the estimates published as polls closed, the latest headlines, and the campaign polls for reference. Every figure names its source. Times are Madrid time.",
+                es: "Las elecciones del 29 de noviembre en una página: el resultado provisional según lo publicaron los medios, la participación, las estimaciones difundidas al cierre de los colegios, los últimos titulares y los sondeos de campaña como referencia. Cada cifra cita su fuente. Las horas son las de Madrid.",
               },
               lang,
             )}
@@ -2137,6 +2254,20 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
   const target = countdownTarget(phase);
   const remain = target ? splitRemaining(target.at - now) : null;
   const bloc = rightBlocSpan();
+  // PP + Vox in the newest count, for comparing the polls with the result.
+  const rightSeats = count ? pairSeats(count, "pp", "vox") : null;
+  // Vote shares of the four national lists in the newest count, when it gives them all.
+  const countShares = (() => {
+    const share = (id: PartyId) => count?.rows.find((row) => row.party === id)?.pct;
+    const [pp, psoe, vox, fa] = [share("pp"), share("psoe"), share("vox"), share("fa")];
+    if (pp === undefined || psoe === undefined || vox === undefined || fa === undefined) return null;
+    return {
+      pp: formatPct(pp, lang),
+      psoe: formatPct(psoe, lang),
+      vox: formatPct(vox, lang),
+      fa: formatPct(fa, lang),
+    };
+  })();
   const visible = POLLS.filter((p) => filter === "all" || p.kind === filter);
   const allNotesOpen = visible.every((poll) => openNotes.includes(poll.id));
 
@@ -2232,18 +2363,22 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                 <h1 className={H1}>
                   {t(
                     {
-                      en: "Election day is Sunday 29 November 2026.",
-                      es: "La jornada electoral es el domingo 29 de noviembre de 2026.",
+                      en: "Spain voted on Sunday 29 November 2026.",
+                      es: "España votó el domingo 29 de noviembre de 2026.",
                     },
                     lang,
                   )}
                 </h1>
                 <div>
                   <p className={`flex items-center gap-2 ${LABEL} text-muted`}>
-                    <Timer className="size-3.5 shrink-0" aria-hidden="true" />
+                    {target ? (
+                      <Timer className="size-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Landmark className="size-3.5 shrink-0" aria-hidden="true" />
+                    )}
                     {target
                       ? t(target.label, lang)
-                      : t({ en: "Scrutiny window", es: "Ventana de escrutinio" }, lang)}
+                      : t({ en: "Provisional result", es: "Resultado provisional" }, lang)}
                   </p>
                   {remain ? (
                     <div className="mt-3 grid grid-cols-4 border-y border-t-ink border-b-line">
@@ -2266,13 +2401,7 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                   ) : (
                     <p className="mt-3 border-t border-ink pt-4 text-[length:clamp(26px,1rem_+_2vw,40px)] leading-[1.1] font-medium tracking-[-0.03em]">
                       {count
-                        ? t(
-                            {
-                              en: "The provisional count is under way. The figures here are as reported by media, with the source named.",
-                              es: "El escrutinio provisional está en marcha. Las cifras de aquí son las que publican los medios, con la fuente citada.",
-                            },
-                            lang,
-                          )
+                        ? resultLine(count, lang)
                         : t(
                             {
                               en: "Provisional count can start. This desk does not invent one.",
@@ -2284,13 +2413,21 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                   )}
                 </div>
                 <p className="max-w-[60ch] text-[17px] leading-[1.55]">
-                  {t(
-                    {
-                      en: "Sunday 29 November. Stations open 09:00–20:00. Majority in Congress: 176 of 350. Directly elected senators: 209.",
-                      es: "Domingo 29 de noviembre. Colegios de 09:00 a 20:00. Mayoría en el Congreso: 176 de 350. Senadores de elección directa: 209.",
-                    },
-                    lang,
-                  )}
+                  {count
+                    ? t(
+                        {
+                          en: `With ${turnoutPct(count.counted, lang)}% counted, as outlets reported it, with the source named. The count is provisional: the electoral boards’ general scrutiny runs from 4 to 7 December and adds the votes from abroad. The new Congress and Senate meet on 23 December at 10:00.`,
+                          es: `Con el ${turnoutPct(count.counted, lang)}% escrutado, según lo publicaron los medios, con la fuente citada. El escrutinio es provisional: el escrutinio general de las juntas electorales se celebra del 4 al 7 de diciembre y suma el voto exterior. El Congreso y el Senado nuevos se constituyen el 23 de diciembre a las 10:00.`,
+                        },
+                        lang,
+                      )
+                    : t(
+                        {
+                          en: "Sunday 29 November. Majority in Congress: 176 of 350. Directly elected senators: 209.",
+                          es: "Domingo 29 de noviembre. Mayoría en el Congreso: 176 de 350. Senadores de elección directa: 209.",
+                        },
+                        lang,
+                      )}
                 </p>
               </div>
 
@@ -2321,7 +2458,7 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
               )}
             </section>
 
-            {electionDay && <TurnoutBlock lang={lang} />}
+            {electionDay && <TurnoutBlock lang={lang} closing={count?.turnout} />}
 
             <section className="border-y border-ink">
               <div className={`${WRAP} grid grid-cols-3`}>
@@ -2345,7 +2482,7 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                       SENATE_DIRECT,
                       Building2,
                       { en: "Senate, direct", es: "Senado, directo" },
-                      { en: "on this ballot", es: "en esta papeleta" },
+                      { en: "elected on 29 November", es: "elegidos el 29 de noviembre" },
                       false,
                     ],
                   ] as const
@@ -2383,7 +2520,13 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                 <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
                   <Badge kind="media" lang={lang} />
                   <Heading icon={BarChart3}>
-                    {t({ en: "PP + Vox seat spread", es: "Horquilla de escaños PP + Vox" }, lang)}
+                    {t(
+                      {
+                        en: "Before the vote: PP + Vox in the last polls",
+                        es: "Antes de votar: PP + Vox en los últimos sondeos",
+                      },
+                      lang,
+                    )}
                   </Heading>
                   <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
                     <p
@@ -2394,14 +2537,14 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                     <p className="min-w-0 flex-[1_1_300px] text-[15px] leading-[1.6]">
                       {t(
                         {
-                          en: `Sum of the published lows, and sum of the published highs, across ${bloc.n} media polls that printed both parties. This is not a joint forecast and not an average. Reuters said on 23 November that all surveys but one put the two parties together above 176. IMOP, which did not split them, had the pair on 195.`,
-                          es: `Suma de los suelos publicados y suma de los techos publicados, en ${bloc.n} sondeos de medios que daban a los dos partidos. No es un pronóstico conjunto ni una media. Reuters dijo el 23 de noviembre que todas las encuestas menos una ponían a los dos por encima de 176. IMOP, que no los separaba, los situaba en 195.`,
+                          en: `${rightSeats === null ? "" : `The provisional count gave PP and Vox ${rightSeats} seats. `}The range is the sum of the published lows and the sum of the published highs across ${bloc.n} media polls that printed both parties. It was not a joint forecast and not an average. Reuters said on 23 November that all surveys but one put the two parties together above 176. IMOP, which did not split them, had the pair on 195.`,
+                          es: `${rightSeats === null ? "" : `El escrutinio provisional dio a PP y Vox ${rightSeats} escaños. `}La horquilla es la suma de los suelos publicados y la suma de los techos publicados, en ${bloc.n} sondeos de medios que daban a los dos partidos. No era un pronóstico conjunto ni una media. Reuters dijo el 23 de noviembre que todas las encuestas menos una ponían a los dos por encima de 176. IMOP, que no los separaba, los situaba en 195.`,
                         },
                         lang,
                       )}
                     </p>
                   </div>
-                  <SpreadChart lang={lang} />
+                  <SpreadChart lang={lang} result={rightSeats ?? undefined} />
                   <SectionLink to="live" hash="blocs" className={`${LINK} self-start text-[15px]`}>
                     {t(
                       {
@@ -2438,8 +2581,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                         {count
                           ? t(
                               {
-                                en: `Provisional count: ${turnoutPct(count.counted, lang)}% counted`,
-                                es: `Escrutinio provisional: ${turnoutPct(count.counted, lang)}% escrutado`,
+                                en: `Provisional result: ${turnoutPct(count.counted, lang)}% counted`,
+                                es: `Resultado provisional: ${turnoutPct(count.counted, lang)}% escrutado`,
                               },
                               lang,
                             )
@@ -2457,8 +2600,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                         {count
                           ? t(
                               {
-                                en: "These figures are copied by hand from what outlets report, with the outlet named each time. They can lag the ministry’s live page by some minutes. The official provisional count is on Infoelectoral.",
-                                es: "Estas cifras se copian a mano de lo que publican los medios, con el medio citado en cada caso. Pueden ir unos minutos por detrás de la página en directo del ministerio. El escrutinio provisional oficial está en Infoelectoral.",
+                                en: "These figures were copied by hand from what outlets reported, with the outlet named each time. The official provisional count is on the Interior Ministry’s results site. It is not the proclamation: the electoral boards’ general scrutiny runs from 4 to 7 December.",
+                                es: "Estas cifras se copiaron a mano de lo que publicaron los medios, con el medio citado en cada caso. El escrutinio provisional oficial está en la web de resultados del Ministerio del Interior. No es la proclamación: el escrutinio general de las juntas electorales se celebra del 4 al 7 de diciembre.",
                               },
                               lang,
                             )
@@ -2472,11 +2615,11 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                       </p>
                       <a
                         className={`${LINK} text-[15px]`}
-                        href="https://infoelectoral.interior.gob.es"
+                        href={OFFICIAL_RESULTS_HREF}
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Infoelectoral
+                        {t(RESULTS_SITE_LABEL, lang)}
                         <ExternalLink className="size-4" aria-hidden="true" />
                       </a>
                     </div>
@@ -2486,7 +2629,9 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                 {/* Before the mainland closes, turnout is the only figure there is, so it leads. */}
                 {!count && !mainlandClosed && electionDay && <TurnoutBlock lang={lang} />}
                 <EstimatesPanel lang={lang} now={now} />
-                {(count || mainlandClosed) && electionDay && <TurnoutBlock lang={lang} />}
+                {(count || mainlandClosed) && electionDay && (
+                  <TurnoutBlock lang={lang} closing={count?.turnout} />
+                )}
               </div>
             }
             after={
@@ -2509,8 +2654,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                         <p className="max-w-[70ch] text-base leading-[1.6]">
                           {t(
                             {
-                              en: "Compared with the official 2023 result, the private polls had Vox near 18% (it took 12.4%) and the broad-left list near 6–7% (Sumar took 12.3%, and Podemos is running separately this time). CIS, the state pollster, still had PSOE on 34.4% and PP on 24.9%.",
-                              es: "Frente al resultado oficial de 2023, los sondeos privados dejaban a Vox cerca del 18% (sacó el 12,4%) y a la lista de la izquierda amplia cerca del 6–7% (Sumar sacó el 12,3%, y Podemos concurre por separado). El CIS, el instituto público, aún daba al PSOE un 34,4% y al PP un 24,9%.",
+                              en: `The private polls had Vox near 18% and the broad-left list near 6–7%. CIS, the state pollster, had PSOE on 34.4% and PP on 24.9%.${countShares ? ` The provisional count gave PP ${countShares.pp}%, PSOE ${countShares.psoe}%, Vox ${countShares.vox}% and Frente Amplio ${countShares.fa}%.` : ""} In 2023 Vox took 12.4% and Sumar 12.3%; Podemos ran separately this time.`,
+                              es: `Los sondeos privados dejaban a Vox cerca del 18% y a la lista de la izquierda amplia cerca del 6–7%. El CIS, el instituto público, daba al PSOE un 34,4% y al PP un 24,9%.${countShares ? ` El escrutinio provisional dio al PP el ${countShares.pp}%, al PSOE el ${countShares.psoe}%, a Vox el ${countShares.vox}% y al Frente Amplio el ${countShares.fa}%.` : ""} En 2023 Vox sacó el 12,4% y Sumar el 12,3%; Podemos concurrió esta vez por separado.`,
                             },
                             lang,
                           )}
@@ -2668,8 +2813,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                     <p className="max-w-[64ch] text-base leading-[1.6] text-muted">
                       {t(
                         {
-                          en: "The polls published before the vote, and how they added up by bloc. With stations closed they are reference material, so they are folded away.",
-                          es: "Los sondeos publicados antes de la votación y cómo sumaban por bloques. Con los colegios cerrados son material de referencia, así que están plegados.",
+                          en: "The polls published before the vote, and how they added up by bloc. With the vote over they are reference material, so they are folded away.",
+                          es: "Los sondeos publicados antes de la votación y cómo sumaban por bloques. Con la votación terminada son material de referencia, así que están plegados.",
                         },
                         lang,
                       )}
@@ -2702,8 +2847,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
               <h1 className={`mt-4 ${H1}`}>
                 {t(
                   {
-                    en: "The last election: 23 July 2023",
-                    es: "Las últimas elecciones: 23 de julio de 2023",
+                    en: "The previous election: 23 July 2023",
+                    es: "Las elecciones anteriores: 23 de julio de 2023",
                   },
                   lang,
                 )}
@@ -2839,7 +2984,7 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
               <section className={`${WRAP} pt-8 pb-10 md:pt-14`}>
                 <Badge kind="law" lang={lang} />
                 <h1 className={`mt-4 ${H1}`}>
-                  {t({ en: "How the vote works", es: "Cómo es el voto" }, lang)}
+                  {t({ en: "How the vote worked", es: "Cómo fue el voto" }, lang)}
                 </h1>
               </section>
 
@@ -2895,7 +3040,7 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  {t({ en: "Official how-to-vote site", es: "Web oficial para votar" }, lang)}
+                  {t({ en: "Official election site", es: "Web oficial de las elecciones" }, lang)}
                   <ExternalLink className="size-4" aria-hidden="true" />
                 </a>
               </section>
@@ -2959,7 +3104,7 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
               <section className={`${WRAP} pt-8 pb-16`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-ink pt-6">
                   <Heading icon={Users}>
-                    {t({ en: "Who is standing", es: "Quién se presenta" }, lang)}
+                    {t({ en: "Who stood", es: "Quién se presentó" }, lang)}
                   </Heading>
                   <span className={`${LABEL} text-muted`}>
                     {t({ en: "29 November", es: "29 de noviembre" }, lang)}
@@ -3071,8 +3216,8 @@ export function Mesa({ tab, renderedAt }: { tab: Tab; renderedAt: number }) {
           <p className="max-w-[64ch] text-[13px] leading-[1.6] text-muted">
             {t(
               {
-                en: "Snapshot compiled the morning of 25 November 2026. The desk clock is live. The numbers are not, until Interior opens the count.",
-                es: "Instantánea reunida la mañana del 25 de noviembre de 2026. El reloj de la mesa está en directo. Las cifras no, hasta que Interior abra el recuento.",
+                en: "Polls compiled the morning of 25 November 2026. The result is the provisional count as outlets reported it, last entered on 30 November. The headlines update on their own.",
+                es: "Sondeos reunidos la mañana del 25 de noviembre de 2026. El resultado es el escrutinio provisional según lo publicaron los medios, con la última entrada del 30 de noviembre. Los titulares se actualizan solos.",
               },
               lang,
             )}

@@ -72,7 +72,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Live desk for Spain’s 29 November 2026 general election. Official rules and the last count, media polls, and models — each one labeled.",
+          "Spain’s 29 November 2026 general election: the provisional result with its source, the estimates and polls that came before it, and the rules. Each figure is labeled.",
       },
       { name: "theme-color", content: "#f7f6f2" },
     ];

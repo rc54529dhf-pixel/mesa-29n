@@ -5,7 +5,7 @@ export type Section = Exclude<Tab, "now">;
 
 /** Page titles for the section URLs ("/live", "/2023", "/guide"). */
 export const SECTION_TITLES: Record<Section, string> = {
-  live: "Live",
+  live: "Result",
   "2023": "2023",
   guide: "Guide",
 };

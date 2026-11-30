@@ -15,25 +15,25 @@ export type PinnedItem = {
 export const LIVE_PINNED: PinnedItem[] = [
   {
     id: "results",
-    title: bi("Results on election night", "Resultados en la noche electoral"),
+    title: bi("Official results", "Resultados oficiales"),
     text: bi(
-      "From 21:00 on Sunday, once the Canary Islands have closed, the ministry publishes the provisional count. It is not the proclamation.",
-      "A partir de las 21:00 del domingo, con Canarias ya cerrada, el ministerio publica el escrutinio provisional. No es la proclamación.",
+      "The ministry published the provisional count on election night. It is not the proclamation: the electoral boards hold the general scrutiny from 4 to 7 December.",
+      "El ministerio publicó el escrutinio provisional la noche electoral. No es la proclamación: las juntas electorales celebran el escrutinio general del 4 al 7 de diciembre.",
     ),
     link: {
-      label: bi("Infoelectoral", "Infoelectoral"),
-      href: "https://infoelectoral.interior.gob.es",
+      label: bi("Interior Ministry results site", "Web de resultados del Ministerio del Interior"),
+      href: "https://resultados.29neleccionesgenerales.es/",
     },
   },
   {
-    id: "how-to-vote",
-    title: bi("How to vote", "Cómo votar"),
+    id: "next",
+    title: bi("What comes next", "Qué viene ahora"),
     text: bi(
-      "Stations open 09:00–20:00 on Sunday 29 November. Bring photo ID.",
-      "Colegios de 09:00 a 20:00 el domingo 29 de noviembre. Lleva un documento con foto.",
+      "The new Congress and Senate meet on 23 December at 10:00. The first investiture vote needs 176 yeses; if it fails, a second vote 48 hours later needs more yeses than noes.",
+      "El Congreso y el Senado nuevos se constituyen el 23 de diciembre a las 10:00. La primera votación de investidura necesita 176 síes; si falla, una segunda 48 horas después necesita más síes que noes.",
     ),
     link: {
-      label: bi("Official how-to-vote site", "Web oficial para votar"),
+      label: bi("Official election site", "Web oficial de las elecciones"),
       href: "https://29neleccionesgenerales.es",
     },
   },

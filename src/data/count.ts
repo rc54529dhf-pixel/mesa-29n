@@ -413,6 +413,9 @@ export const COUNT_2026: CountSnapshot[] = [
 ];
 
 /** The newest snapshot, once results may be published. */
+/** The ministry's results site for this election: the official provisional count. */
+export const OFFICIAL_RESULTS_HREF = "https://resultados.29neleccionesgenerales.es/";
+
 export function latestCount(now: number): CountSnapshot | null {
   if (now < TIMES.canariesClose) return null;
   let newest: CountSnapshot | null = null;

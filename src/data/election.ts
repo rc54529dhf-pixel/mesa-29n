@@ -36,6 +36,10 @@ export const TIMES = {
   pollsOpen: Date.parse("2026-11-29T09:00:00+01:00"),
   peninsulaClose: Date.parse("2026-11-29T20:00:00+01:00"),
   canariesClose: Date.parse("2026-11-29T21:00:00+01:00"),
+  /** From the morning after: the vote is over and the desk reads as a result. */
+  resultDay: Date.parse("2026-11-30T06:00:00+01:00"),
+  scrutinyStart: Date.parse("2026-12-04T00:00:00+01:00"),
+  scrutinyEnd: Date.parse("2026-12-08T00:00:00+01:00"),
   chambers: Date.parse("2026-12-23T10:00:00+01:00"),
 };
 
@@ -52,7 +56,8 @@ export type Phase =
   | "preelection"
   | "open"
   | "canaries"
-  | "count";
+  | "count"
+  | "result";
 
 export function phaseAt(now: number): Phase {
   if (now < TIMES.campaignEnd) return "campaign";
@@ -60,7 +65,8 @@ export function phaseAt(now: number): Phase {
   if (now < TIMES.pollsOpen) return "preelection";
   if (now < TIMES.peninsulaClose) return "open";
   if (now < TIMES.canariesClose) return "canaries";
-  return "count";
+  if (now < TIMES.resultDay) return "count";
+  return "result";
 }
 
 export function countdownTarget(phase: Phase): { at: number; label: Bi } | null {
@@ -226,7 +232,7 @@ export function resultByWing(): {
 
 export type Source = {
   id: string;
-  kind: "official" | "media" | "model";
+  kind: "official" | "media" | "model" | "press";
   name: string;
   href: string;
   used: Bi;
@@ -244,13 +250,23 @@ export const SOURCES: Source[] = [
     ),
   },
   {
+    id: "resultados",
+    kind: "official",
+    name: "Resultados 29N",
+    href: "https://resultados.29neleccionesgenerales.es/",
+    used: bi(
+      "The ministry's results site for this election: the provisional count and turnout. The desk checks the seats it copies from outlets against it.",
+      "La web de resultados del ministerio para estas elecciones: escrutinio provisional y participación. La mesa contrasta con ella los escaños que copia de los medios.",
+    ),
+  },
+  {
     id: "infoelectoral",
     kind: "official",
     name: "Infoelectoral",
     href: "https://infoelectoral.interior.gob.es",
     used: bi(
-      "Interior's results service. The provisional scrutiny is published here after the polls close. The 2023 file is the baseline on this desk.",
-      "Servicio de resultados de Interior. El escrutinio provisional se publica aquí al cerrar los colegios. El fichero de 2023 es la base de esta mesa.",
+      "Interior's results archive. The official 2023 file is the baseline for the 2023 page on this desk.",
+      "Archivo de resultados de Interior. El fichero oficial de 2023 es la base de la página de 2023 de esta mesa.",
     ),
   },
   {
@@ -259,8 +275,8 @@ export const SOURCES: Source[] = [
     name: "interior.gob.es",
     href: "https://www.interior.gob.es",
     used: bi(
-      "Ministry site. It describes the provisional-results feed accredited media use on election night.",
-      "Web del ministerio. Describe el canal de resultados provisionales que usan los medios acreditados la noche electoral.",
+      "Ministry site. It described the provisional-results feed accredited media used on election night.",
+      "Web del ministerio. Describía el canal de resultados provisionales que usaron los medios acreditados la noche electoral.",
     ),
   },
   {
@@ -279,8 +295,28 @@ export const SOURCES: Source[] = [
     name: "CIS",
     href: "https://www.cis.es",
     used: bi(
-      "Centro de Investigaciones Sociológicas, the state pollster. Its pre-ban reading is the official poll on this desk, and it disagrees with the private polls.",
-      "Centro de Investigaciones Sociológicas, el instituto público. Su lectura previa a la veda es el sondeo oficial de esta mesa, y no coincide con los privados.",
+      "Centro de Investigaciones Sociológicas, the state pollster. Its pre-ban reading was the official poll on this desk, and it disagreed with the private polls.",
+      "Centro de Investigaciones Sociológicas, el instituto público. Su lectura previa a la veda fue el sondeo oficial de esta mesa, y no coincidía con los privados.",
+    ),
+  },
+  {
+    id: "moncloa-escrutinio",
+    kind: "official",
+    name: "La Moncloa",
+    href: "https://www.lamoncloa.gob.es/paginas/informacion/que-es-el-escrutinio-y-como-se-cuentan-los-votos.aspx",
+    used: bi(
+      "The government's explainer of the two counts: the provisional one on election night, and the general scrutiny by the electoral boards five days later, which includes the votes from abroad.",
+      "La explicación del Gobierno sobre los dos recuentos: el provisional de la noche electoral y el escrutinio general de las juntas electorales cinco días después, que incluye el voto exterior.",
+    ),
+  },
+  {
+    id: "lanza-escrutinio",
+    kind: "press",
+    name: "Lanza Digital",
+    href: "https://www.lanzadigital.com/nacional/los-votos-se-contaran-manana-a-las-20-horas-en-cada-mesa-y-desde-el-viernes-en-juntas-electorales-con-el-cera/",
+    used: bi(
+      "Source for the dates of the general scrutiny in this election: from Friday 4 December to Monday 7 December. El Debate also dates its start on 4 December.",
+      "Fuente de las fechas del escrutinio general en estas elecciones: del viernes 4 al lunes 7 de diciembre. El Debate también sitúa su inicio el 4 de diciembre.",
     ),
   },
   {
@@ -688,7 +724,7 @@ export const CANDIDATES: { party: PartyId; name: string; role: Bi; photo: string
   {
     party: "psoe",
     name: "Pedro Sánchez",
-    role: bi("Prime minister and PSOE candidate", "Presidente del Gobierno y candidato del PSOE"),
+    role: bi("Acting prime minister and PSOE candidate", "Presidente del Gobierno en funciones y candidato del PSOE"),
     photo: "/candidates/sanchez.jpg",
   },
   {
@@ -727,15 +763,15 @@ export const RULES: { title: Bi; body: Bi }[] = [
   {
     title: bi("Two ballots", "Dos papeletas"),
     body: bi(
-      "Congress: one closed list. Senate: you mark names, up to three in a typical province. Islands and Ceuta and Melilla elect fewer senators, so the maximum on that paper is lower. The ballot says how many.",
-      "Congreso: una lista cerrada. Senado: se marcan nombres, hasta tres en una provincia típica. Las islas y Ceuta y Melilla eligen menos senadores, así que el máximo de esa papeleta es menor. La papeleta indica cuántos.",
+      "Congress: one closed list. Senate: voters marked names, up to three in a typical province. Islands and Ceuta and Melilla elect fewer senators, so the maximum on that paper was lower.",
+      "Congreso: una lista cerrada. Senado: se marcaban nombres, hasta tres en una provincia típica. Las islas y Ceuta y Melilla eligen menos senadores, así que el máximo de esa papeleta era menor.",
     ),
   },
   {
-    title: bi("Bring photo ID", "Lleva un documento con foto"),
+    title: bi("At the polling station", "En el colegio electoral"),
     body: bi(
-      "DNI, passport, or driving licence. Polls open 09:00 to 20:00, without a break. In the Canaries, 20:00 local is 21:00 in Madrid, so the national count is incomplete until then.",
-      "DNI, pasaporte o permiso de conducir. Los colegios abren de 09:00 a 20:00, sin interrupción. En Canarias, las 20:00 locales son las 21:00 en Madrid, así que el recuento nacional queda incompleto hasta esa hora.",
+      "Voters showed a DNI, passport or driving licence. Polls were open from 09:00 to 20:00, without a break. In the Canaries, 20:00 local is 21:00 in Madrid, so no national count was published before then.",
+      "Se votaba con DNI, pasaporte o permiso de conducir. Los colegios abrieron de 09:00 a 20:00, sin interrupción. En Canarias, las 20:00 locales son las 21:00 en Madrid, así que no se publicó ningún recuento nacional antes de esa hora.",
     ),
   },
   {
@@ -746,10 +782,10 @@ export const RULES: { title: Bi; body: Bi }[] = [
     ),
   },
   {
-    title: bi("What is official on the night", "Qué es oficial esa noche"),
+    title: bi("What is official, and when", "Qué es oficial y cuándo"),
     body: bi(
-      "From 21:00, once the Canary Islands have closed, the ministry publishes a provisional count. It is not the proclamation. Provincial electoral boards finish the official scrutiny afterwards. The new Congress and Senate meet on 23 December at 10:00.",
-      "A partir de las 21:00, con Canarias ya cerrada, el ministerio publica un escrutinio provisional. No es la proclamación. Las juntas electorales provinciales cierran el escrutinio oficial después. El Congreso y el Senado nuevos se reúnen el 23 de diciembre a las 10:00.",
+      "The count the ministry published on election night is provisional. It is not the proclamation. Provincial electoral boards hold the general scrutiny from 4 to 7 December and add the votes from abroad. The new Congress and Senate meet on 23 December at 10:00.",
+      "El escrutinio que publicó el ministerio la noche electoral es provisional. No es la proclamación. Las juntas electorales provinciales celebran el escrutinio general del 4 al 7 de diciembre y suman el voto exterior. El Congreso y el Senado nuevos se constituyen el 23 de diciembre a las 10:00.",
     ),
   },
 ];
@@ -787,8 +823,8 @@ export const CALENDAR: { id: string; when: Bi; what: Bi }[] = [
     id: "postal-cast",
     when: bi("25 Nov", "25 nov"),
     what: bi(
-      "Electoral guides list this as the last day to hand in a postal ballot. Confirm on the Interior site if it still applies to you.",
-      "Las guías del calendario lo marcan como último día para entregar el voto por correo. Confírmalo en la web de Interior si aún te afecta.",
+      "Electoral guides listed this as the last day to hand in a postal ballot.",
+      "Las guías del calendario lo marcaban como último día para entregar el voto por correo.",
     ),
   },
   {
@@ -800,6 +836,14 @@ export const CALENDAR: { id: string; when: Bi; what: Bi }[] = [
     id: "vote",
     when: bi("29 Nov, 09:00–20:00", "29 nov, 09:00–20:00"),
     what: bi("Election day. Congress and Senate.", "Jornada electoral. Congreso y Senado."),
+  },
+  {
+    id: "scrutiny",
+    when: bi("4–7 Dec", "4–7 dic"),
+    what: bi(
+      "General scrutiny by the provincial electoral boards. The votes from abroad are added.",
+      "Escrutinio general de las juntas electorales provinciales. Se suma el voto exterior.",
+    ),
   },
   {
     id: "chambers",
@@ -831,6 +875,10 @@ export function calendarTone(id: string, now: number): "past" | "now" | "next" {
     case "vote":
       if (now < TIMES.electionDay) return "next";
       if (now < TIMES.canariesClose) return "now";
+      return "past";
+    case "scrutiny":
+      if (now < TIMES.scrutinyStart) return "next";
+      if (now < TIMES.scrutinyEnd) return "now";
       return "past";
     case "chambers":
       return now < TIMES.chambers ? "next" : "past";
